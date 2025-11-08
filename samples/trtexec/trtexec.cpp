@@ -254,6 +254,8 @@ int main(int argc, char** argv)
             sample::setReportableSeverity(ILogger::Severity::kVERBOSE);
         }
         std::string const jitInVersion;
+        // setCudaDevice performs CUDA version compatibility check before device initialization
+        // This will catch issues like driver/runtime version mismatches early with clear error messages
         setCudaDevice(options.system.device, sample::gLogInfo);
         sample::gLogInfo << std::endl;
         sample::gLogInfo << "TensorRT version: " << NV_TENSORRT_MAJOR << "." << NV_TENSORRT_MINOR << "."
