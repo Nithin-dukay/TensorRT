@@ -122,23 +122,35 @@ def update_import_domains(graph):
 
 
 class NumpyArrayConverter(object):
-    def __init__(self, container, scalar_converter):
-        self.func = np.vectorize(scalar_converter, otypes=[container])
+    def __init__(self, target_dtype):
+        self.target_dtype = target_dtype
 
     def __call__(self, arr):
-        return self.func(arr)
+        return arr.astype(self.target_dtype)
 
 
-_NUMPY_ARRAY_CONVERTERS = {
-    onnx.TensorProto.BFLOAT16: NumpyArrayConverter(
-        np.uint16, onnx.helper.float32_to_bfloat16
-    ),
-    # FP8 in TensorRT supports negative zeros, no infinities
-    # See https://onnx.ai/onnx/technical/float8.html#papers
-    onnx.TensorProto.FLOAT8E4M3FN: NumpyArrayConverter(
-        np.uint8, lambda x: onnx.helper.float32_to_float8e4m3(x, fn=True, uz=False)
-    ),
-}
+def _get_numpy_array_converters():
+    """
+    Get converters for numpy arrays to ONNX tensor types.
+    Uses ml_dtypes library for conversions to avoid deprecated ONNX helper functions.
+    """
+    try:
+        import ml_dtypes
+
+        return {
+            onnx.TensorProto.BFLOAT16: NumpyArrayConverter(ml_dtypes.bfloat16),
+            # FP8 in TensorRT supports negative zeros, no infinities
+            # See https://onnx.ai/onnx/technical/float8.html#papers
+            onnx.TensorProto.FLOAT8E4M3FN: NumpyArrayConverter(ml_dtypes.float8_e4m3fn),
+        }
+    except ImportError:
+        raise ImportError(
+            "ml_dtypes is required for converting float32 to bfloat16 and float8 types. "
+            "Please install it with: pip install ml_dtypes"
+        )
+
+
+_NUMPY_ARRAY_CONVERTERS = _get_numpy_array_converters()
 
 
 # Converts a gs.Constant to an onnx tensor and convert the values according to gs.Constant.export_dtype
