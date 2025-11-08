@@ -106,6 +106,8 @@ To build the TensorRT-OSS components, you will first need the following software
    $env:TRT_LIBPATH="$pwd\TensorRT-10.13.3.9\lib"
    ```
 
+   > **Note for Ubuntu 24.04 users**: If you're installing TensorRT using Debian packages, please refer to the [Ubuntu 24.04 Installation Guide](documents/UBUNTU_24.04_INSTALLATION_GUIDE.md) for detailed instructions on avoiding common package dependency issues.
+
 ## Setting Up The Build Environment
 
 For Linux platforms, we recommend that you generate a docker container for building TensorRT OSS as described below. For native builds, please install the [prerequisite](#prerequisites) _System Packages_.
@@ -122,6 +124,12 @@ For Linux platforms, we recommend that you generate a docker container for build
 
    ```bash
    ./docker/build.sh --file docker/rockylinux8.Dockerfile --tag tensorrt-rockylinux8-cuda12.9
+   ```
+
+   **Example: Ubuntu 24.04 on x86-64 with cuda-13.0**
+
+   ```bash
+   ./docker/build.sh --file docker/ubuntu-24.04.Dockerfile --tag tensorrt-ubuntu24.04-cuda13.0
    ```
 
    **Example: Ubuntu 24.04 cross-compile for Jetson (aarch64) with cuda-13.0 (JetPack SDK)**
