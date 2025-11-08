@@ -1806,7 +1806,7 @@ void Binding::fill()
 }
 
 void Binding::dump(std::ostream& os, Dims dims, Dims strides, int32_t vectorDim, int32_t spv,
-    std::string const separator /*= " "*/) const
+    std::string const separator /*= " "*/, int32_t batch /*= 1*/) const
 {
     void* outputBuffer{};
     if (outputAllocator != nullptr)
@@ -1824,42 +1824,42 @@ void Binding::dump(std::ostream& os, Dims dims, Dims strides, int32_t vectorDim,
     {
     case nvinfer1::DataType::kBOOL:
     {
-        dumpBuffer<bool>(outputBuffer, separator, os, dims, strides, vectorDim, spv);
+        dumpBuffer<bool>(outputBuffer, separator, os, dims, strides, vectorDim, spv, batch);
         break;
     }
     case nvinfer1::DataType::kINT32:
     {
-        dumpBuffer<int32_t>(outputBuffer, separator, os, dims, strides, vectorDim, spv);
+        dumpBuffer<int32_t>(outputBuffer, separator, os, dims, strides, vectorDim, spv, batch);
         break;
     }
     case nvinfer1::DataType::kINT8:
     {
-        dumpBuffer<int8_t>(outputBuffer, separator, os, dims, strides, vectorDim, spv);
+        dumpBuffer<int8_t>(outputBuffer, separator, os, dims, strides, vectorDim, spv, batch);
         break;
     }
     case nvinfer1::DataType::kFLOAT:
     {
-        dumpBuffer<float>(outputBuffer, separator, os, dims, strides, vectorDim, spv);
+        dumpBuffer<float>(outputBuffer, separator, os, dims, strides, vectorDim, spv, batch);
         break;
     }
     case nvinfer1::DataType::kHALF:
     {
-        dumpBuffer<__half>(outputBuffer, separator, os, dims, strides, vectorDim, spv);
+        dumpBuffer<__half>(outputBuffer, separator, os, dims, strides, vectorDim, spv, batch);
         break;
     }
     case nvinfer1::DataType::kBF16:
     {
-        dumpBuffer<BFloat16>(outputBuffer, separator, os, dims, strides, vectorDim, spv);
+        dumpBuffer<BFloat16>(outputBuffer, separator, os, dims, strides, vectorDim, spv, batch);
         break;
     }
     case nvinfer1::DataType::kUINT8:
     {
-        dumpBuffer<uint8_t>(outputBuffer, separator, os, dims, strides, vectorDim, spv);
+        dumpBuffer<uint8_t>(outputBuffer, separator, os, dims, strides, vectorDim, spv, batch);
         break;
     }
     case nvinfer1::DataType::kINT64:
     {
-        dumpBuffer<int64_t>(outputBuffer, separator, os, dims, strides, vectorDim, spv);
+        dumpBuffer<int64_t>(outputBuffer, separator, os, dims, strides, vectorDim, spv, batch);
         break;
     }
     case nvinfer1::DataType::kFP8:
@@ -1867,13 +1867,13 @@ void Binding::dump(std::ostream& os, Dims dims, Dims strides, int32_t vectorDim,
         ASSERT(false && "FP8 is not supported");
 #else
     {
-        dumpBuffer<__nv_fp8_e4m3>(outputBuffer, separator, os, dims, strides, vectorDim, spv);
+        dumpBuffer<__nv_fp8_e4m3>(outputBuffer, separator, os, dims, strides, vectorDim, spv, batch);
         break;
     }
 #endif
     case nvinfer1::DataType::kINT4:
     {
-        dumpInt4Buffer(outputBuffer, separator, os, dims, strides, vectorDim, spv);
+        dumpInt4Buffer(outputBuffer, separator, os, dims, strides, vectorDim, spv, batch);
         break;
     }
     case nvinfer1::DataType::kFP4: ASSERT(false && "FP4 is not supported");
@@ -1986,7 +1986,7 @@ void BindingsStd::dumpBindingValues(nvinfer1::IExecutionContext const& context, 
     int32_t vectorDim = context.getEngine().getTensorVectorizedDim(tensorName);
     int32_t const spv = context.getEngine().getTensorComponentsPerElement(tensorName);
 
-    mBindings[binding].dump(os, dims, strides, vectorDim, spv, separator);
+    mBindings[binding].dump(os, dims, strides, vectorDim, spv, separator, batch);
 }
 
 namespace
@@ -2120,7 +2120,7 @@ void BindingsSafe::dumpBindingValues(ITRTGraph const& graph, int32_t binding, st
     // int32_t vectorDim = desc.vectorizedDim;
     // int32_t const spv = desc.componentsPerVector;
 
-    mBindings[binding].dump(os, dims, strides, -1, -1, separator);
+    mBindings[binding].dump(os, dims, strides, -1, -1, separator, batch);
 }
 
 void BindingsSafe::dumpRawBindingToFiles(ITRTGraph& graph, std::ostream& os) const

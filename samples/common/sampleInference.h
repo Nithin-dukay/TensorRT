@@ -279,7 +279,7 @@ struct Binding
     void fill();
 
     void dump(std::ostream& os, nvinfer1::Dims dims, nvinfer1::Dims strides, int32_t vectorDim, int32_t spv,
-        std::string const separator = " ") const;
+        std::string const separator = " ", int32_t batch = 1) const;
 };
 
 struct TensorInfo

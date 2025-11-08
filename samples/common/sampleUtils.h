@@ -68,10 +68,10 @@ void fillBuffer(void* buffer, int64_t volume, float min, float max);
 
 template <typename T>
 void dumpBuffer(void const* buffer, std::string const& separator, std::ostream& os, nvinfer1::Dims const& dims,
-    nvinfer1::Dims const& strides, int32_t vectorDim, int32_t spv);
+    nvinfer1::Dims const& strides, int32_t vectorDim, int32_t spv, int32_t batch = 1);
 
 void dumpInt4Buffer(void const* buffer, std::string const& separator, std::ostream& os, Dims const& dims,
-    Dims const& strides, int32_t vectorDim, int32_t spv);
+    Dims const& strides, int32_t vectorDim, int32_t spv, int32_t batch = 1);
 
 void loadFromFile(std::string const& fileName, char* dst, size_t size);
 

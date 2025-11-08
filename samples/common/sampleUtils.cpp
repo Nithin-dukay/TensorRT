@@ -439,9 +439,9 @@ int32_t dataOffsetFromDims(int64_t v, Dims const& dims, Dims const& strides, int
 
 template <typename T>
 void dumpBuffer(void const* buffer, std::string const& separator, std::ostream& os, Dims const& dims,
-    Dims const& strides, int32_t vectorDim, int32_t spv)
+    Dims const& strides, int32_t vectorDim, int32_t spv, int32_t batch)
 {
-    auto const vol = volume(dims);
+    auto const vol = volume(dims, strides, vectorDim, spv, batch);
     T const* typedBuffer = static_cast<T const*>(buffer);
     for (int64_t v = 0; v < vol; ++v)
     {
@@ -455,9 +455,9 @@ void dumpBuffer(void const* buffer, std::string const& separator, std::ostream& 
 }
 
 void dumpInt4Buffer(void const* buffer, std::string const& separator, std::ostream& os, Dims const& dims,
-    Dims const& strides, int32_t vectorDim, int32_t spv)
+    Dims const& strides, int32_t vectorDim, int32_t spv, int32_t batch)
 {
-    auto const vol = volume(dims);
+    auto const vol = volume(dims, strides, vectorDim, spv, batch);
     uint8_t const* typedBuffer = static_cast<uint8_t const*>(buffer);
     for (int64_t v = 0; v < vol; ++v)
     {
@@ -483,25 +483,25 @@ void dumpInt4Buffer(void const* buffer, std::string const& separator, std::ostre
 
 // Explicit instantiation
 template void dumpBuffer<bool>(void const* buffer, std::string const& separator, std::ostream& os, Dims const& dims,
-    Dims const& strides, int32_t vectorDim, int32_t spv);
+    Dims const& strides, int32_t vectorDim, int32_t spv, int32_t batch);
 template void dumpBuffer<int32_t>(void const* buffer, std::string const& separator, std::ostream& os, Dims const& dims,
-    Dims const& strides, int32_t vectorDim, int32_t spv);
+    Dims const& strides, int32_t vectorDim, int32_t spv, int32_t batch);
 template void dumpBuffer<int8_t>(void const* buffer, std::string const& separator, std::ostream& os, Dims const& dims,
-    Dims const& strides, int32_t vectorDim, int32_t spv);
+    Dims const& strides, int32_t vectorDim, int32_t spv, int32_t batch);
 template void dumpBuffer<float>(void const* buffer, std::string const& separator, std::ostream& os, Dims const& dims,
-    Dims const& strides, int32_t vectorDim, int32_t spv);
+    Dims const& strides, int32_t vectorDim, int32_t spv, int32_t batch);
 template void dumpBuffer<__half>(void const* buffer, std::string const& separator, std::ostream& os, Dims const& dims,
-    Dims const& strides, int32_t vectorDim, int32_t spv);
+    Dims const& strides, int32_t vectorDim, int32_t spv, int32_t batch);
 template void dumpBuffer<BFloat16>(void const* buffer, std::string const& separator, std::ostream& os, Dims const& dims,
-    Dims const& strides, int32_t vectorDim, int32_t spv);
+    Dims const& strides, int32_t vectorDim, int32_t spv, int32_t batch);
 #if CUDA_VERSION >= 11060
 template void dumpBuffer<__nv_fp8_e4m3>(void const* buffer, std::string const& separator, std::ostream& os,
-    Dims const& dims, Dims const& strides, int32_t vectorDim, int32_t spv);
+    Dims const& dims, Dims const& strides, int32_t vectorDim, int32_t spv, int32_t batch);
 #endif
 template void dumpBuffer<uint8_t>(void const* buffer, std::string const& separator, std::ostream& os, Dims const& dims,
-    Dims const& strides, int32_t vectorDim, int32_t spv);
+    Dims const& strides, int32_t vectorDim, int32_t spv, int32_t batch);
 template void dumpBuffer<int64_t>(void const* buffer, std::string const& separator, std::ostream& os, Dims const& dims,
-    Dims const& strides, int32_t vectorDim, int32_t spv);
+    Dims const& strides, int32_t vectorDim, int32_t spv, int32_t batch);
 
 template <typename T>
 void sparsify(T const* values, int64_t count, int32_t k, int32_t trs, std::vector<int8_t>& sparseWeights)
