@@ -1,0 +1,279 @@
+TensorRT API Design Pattern: VRuntime Abstract Interface
+=========================================================
+
+ARCHITECTURE OVERVIEW
+=====================
+
+┌─────────────────────────────────────────────────────────────────────┐
+│                         USER APPLICATION                             │
+│  (Compiled once, works across TensorRT versions)                    │
+│                                                                      │
+│  #include <NvInferRuntime.h>                                        │
+│                                                                      │
+│  IRuntime* runtime = createInferRuntime(logger);                    │
+│  runtime->deserializeCudaEngine(blob, size);                        │
+│  runtime->setDLACore(0);                                            │
+│  delete runtime;                                                     │
+└──────────────────────────────┬───────────────────────────────────────┘
+                               │
+                               │ Links against
+                               │
+┌──────────────────────────────▼───────────────────────────────────────┐
+│                    PUBLIC API LAYER                                  │
+│                  (NvInferRuntime.h)                                  │
+│                                                                      │
+│  class IRuntime : public INoCopy                                    │
+│  {                                                                   │
+│  public:                                                             │
+│      ICudaEngine* deserializeCudaEngine(void const* blob,           │
+│                                         std::size_t size) {          │
+│          return mImpl->deserializeCudaEngine(blob, size);           │
+│      }                                                               │
+│                                                                      │
+│      void setDLACore(int32_t dlaCore) {                             │
+│          mImpl->setDLACore(dlaCore);                                │
+│      }                                                               │
+│                                                                      │
+│  protected:                                                          │
+│      apiv::VRuntime* mImpl;  ◄─── Pointer to ABSTRACT interface    │
+│  };                                                                  │
+└──────────────────────────────┬───────────────────────────────────────┘
+                               │
+                               │ Delegates to
+                               │
+┌──────────────────────────────▼───────────────────────────────────────┐
+│                  ABSTRACT INTERFACE LAYER                            │
+│                    (NvInferImpl.h)                                   │
+│                                                                      │
+│  namespace apiv {                                                    │
+│                                                                      │
+│      class VRoot {                                                   │
+│      public:                                                         │
+│          virtual ~VRoot() noexcept = default;                        │
+│      };                                                              │
+│                                                                      │
+│      class VRuntime : public VRoot {                                │
+│      public:                                                         │
+│          // Pure virtual methods - NO implementation                │
+│          // NO member variables - only vtable pointer               │
+│          // Size NEVER changes - ABI stable!                        │
+│                                                                      │
+│          virtual ICudaEngine* deserializeCudaEngine(                │
+│              void const* blob, std::size_t size) = 0;               │
+│                                                                      │
+│          virtual void setDLACore(int32_t dlaCore) = 0;              │
+│          virtual int32_t getDLACore() const = 0;                    │
+│          virtual int32_t getNbDLACores() const = 0;                 │
+│          virtual void setGpuAllocator(IGpuAllocator*) = 0;          │
+│          // ... more pure virtual methods                           │
+│      };                                                              │
+│  }                                                                   │
+└──────────────────────────────┬───────────────────────────────────────┘
+                               │
+                               │ Implemented by
+                               │
+┌──────────────────────────────▼───────────────────────────────────────┐
+│              CONCRETE IMPLEMENTATION LAYER                           │
+│            (Internal to TensorRT library)                            │
+│                                                                      │
+│  class RuntimeImpl : public apiv::VRuntime {                        │
+│  public:                                                             │
+│      // Actual implementations of all virtual methods               │
+│      ICudaEngine* deserializeCudaEngine(                            │
+│          void const* blob, std::size_t size) override {             │
+│          // Real deserialization logic here                         │
+│          // Access to internal state, data structures, etc.         │
+│          return createEngineFromBlob(blob, size);                   │
+│      }                                                               │
+│                                                                      │
+│      void setDLACore(int32_t dlaCore) override {                    │
+│          mDlaCore = dlaCore;                                        │
+│      }                                                               │
+│                                                                      │
+│  private:                                                            │
+│      // Internal member variables - can change freely!              │
+│      int32_t mDlaCore;                                              │
+│      std::unique_ptr<InternalState> mState;                         │
+│      std::vector<Plugin*> mPlugins;                                 │
+│      std::map<std::string, Engine*> mEngines;                       │
+│      // ... many more internal details                              │
+│      // These can be added, removed, reordered without              │
+│      // breaking ABI because they're hidden behind VRuntime!        │
+│  };                                                                  │
+└──────────────────────────────────────────────────────────────────────┘
+
+
+CALL FLOW EXAMPLE
+=================
+
+User calls: runtime->deserializeCudaEngine(blob, size)
+                │
+                ▼
+    ┌───────────────────────────────────────────────┐
+    │ IRuntime::deserializeCudaEngine(blob, size)  │
+    │ (inline method in public API)                 │
+    └───────────────────┬───────────────────────────┘
+                        │
+                        │ Delegates to mImpl
+                        ▼
+    ┌───────────────────────────────────────────────┐
+    │ mImpl->deserializeCudaEngine(blob, size)      │
+    │ (VRuntime* - abstract interface pointer)      │
+    └───────────────────┬───────────────────────────┘
+                        │
+                        │ Virtual dispatch
+                        ▼
+    ┌───────────────────────────────────────────────┐
+    │ RuntimeImpl::deserializeCudaEngine(blob, size)│
+    │ (actual implementation)                        │
+    │ - Accesses internal state                     │
+    │ - Performs deserialization                    │
+    │ - Returns ICudaEngine*                        │
+    └───────────────────────────────────────────────┘
+
+
+WHY THIS PATTERN?
+=================
+
+WITHOUT VRuntime (Direct RuntimeImpl):
+┌────────────────────────────────────────────────────────────┐
+│ class IRuntime {                                           │
+│     RuntimeImpl* mImpl;  ◄─── Direct pointer to concrete  │
+│ };                                                         │
+│                                                            │
+│ class RuntimeImpl {                                        │
+│     int32_t mDlaCore;                                      │
+│     std::vector<Plugin*> mPlugins;  ◄─── If this changes  │
+│     std::map<...> mEngines;         ◄─── or this is added │
+│     // Class size changes!                                 │
+│ };                                                         │
+│                                                            │
+│ ❌ PROBLEM: Any change to RuntimeImpl breaks ABI!         │
+│ ❌ Users must recompile for every TensorRT update!        │
+└────────────────────────────────────────────────────────────┘
+
+WITH VRuntime (Abstract Interface):
+┌────────────────────────────────────────────────────────────┐
+│ class IRuntime {                                           │
+│     VRuntime* mImpl;  ◄─── Pointer to abstract interface  │
+│ };                                                         │
+│                                                            │
+│ class VRuntime {                                           │
+│     // Only vtable pointer - size NEVER changes!          │
+│     virtual methods...                                     │
+│ };                                                         │
+│                                                            │
+│ class RuntimeImpl : public VRuntime {                      │
+│     // Can change freely - hidden behind VRuntime!        │
+│     int32_t mDlaCore;                                      │
+│     std::vector<Plugin*> mPlugins;                        │
+│     std::map<...> mEngines;                               │
+│     // Add/remove/reorder members - ABI stays stable!     │
+│ };                                                         │
+│                                                            │
+│ ✅ BENEFIT: RuntimeImpl can evolve without breaking ABI!  │
+│ ✅ Applications work across TensorRT versions!            │
+└────────────────────────────────────────────────────────────┘
+
+
+VERSION COMPATIBILITY
+=====================
+
+TensorRT 10.0:
+┌────────────────────────────────────┐
+│ class VRuntime {                   │
+│     virtual void setDLACore(...);  │
+│     virtual int getDLACore(...);   │
+│ };                                 │
+└────────────────────────────────────┘
+
+TensorRT 10.7 (adds new method):
+┌────────────────────────────────────────────────┐
+│ class VRuntime {                               │
+│     virtual void setDLACore(...);              │
+│     virtual int getDLACore(...);               │
+│     // New method appended at end              │
+│     virtual ICudaEngine*                       │
+│         deserializeCudaEngineV2(...);  ◄─ NEW │
+│ };                                             │
+└────────────────────────────────────────────────┘
+
+✅ Old applications still work!
+   - They only call methods they know about
+   - Vtable layout for old methods unchanged
+   - New methods appended, not inserted
+
+
+MEMORY LAYOUT
+=============
+
+VRuntime (abstract):
+┌──────────────┐
+│ vtable ptr   │  ◄─── Only 8 bytes (64-bit), never changes
+└──────────────┘
+
+RuntimeImpl (concrete):
+┌──────────────┐
+│ vtable ptr   │  ◄─── Inherited from VRuntime
+├──────────────┤
+│ mDlaCore     │  ◄─── Can add/remove/reorder these
+├──────────────┤       without affecting VRuntime size
+│ mState       │
+├──────────────┤
+│ mPlugins     │
+├──────────────┤
+│ mEngines     │
+├──────────────┤
+│ ...          │
+└──────────────┘
+
+
+KEY BENEFITS
+============
+
+✅ Binary Stability
+   - Applications compiled once work across TensorRT updates
+   - No recompilation needed for minor/patch versions
+
+✅ Implementation Hiding
+   - Internal details completely hidden from users
+   - TensorRT can refactor internals freely
+
+✅ Extensibility
+   - New methods can be added without breaking old code
+   - Multiple implementations possible
+
+✅ Compiler Independence
+   - Works across different compilers and versions
+   - Consistent ABI regardless of toolchain
+
+✅ Clear Boundaries
+   - Explicit separation between public API and implementation
+   - Enforces proper memory management across library boundaries
+
+
+PERFORMANCE
+===========
+
+Overhead: One additional virtual function call per API method
+Cost: ~1-2 nanoseconds on modern CPUs
+Impact: Negligible compared to actual work (deserialization, inference, etc.)
+
+Example:
+- Virtual call overhead: ~2 ns
+- Engine deserialization: ~100-1000 ms
+- Relative overhead: 0.0000002%
+
+
+CONCLUSION
+==========
+
+VRuntime is NOT meaningless - it's essential for:
+1. Maintaining ABI stability across versions
+2. Hiding implementation details
+3. Enabling version compatibility
+4. Ensuring compiler independence
+5. Providing implementation flexibility
+
+This is a best practice for C++ library design, especially for
+shared libraries requiring long-term API/ABI stability.
