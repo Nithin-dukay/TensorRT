@@ -23,7 +23,7 @@ import_package_name = "##TENSORRT_MODULE##_libs"
 
 
 def get_requirements():
-    reqs = ["nvidia-cuda-runtime-cu##CUDA_MAJOR##"]
+    reqs = ["nvidia-cuda-runtime"]
     return reqs
 
 
