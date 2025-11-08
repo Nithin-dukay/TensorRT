@@ -4,6 +4,11 @@
 - Added support for TensorRT API Capture and Replay feature, see the [developer guide](https://docs.nvidia.com/deeplearning/tensorrt/latest/inference-library/advanced.html) for more information.
 - Demo changes
   - Added support for Flux Kontext pipeline.
+- Documentation changes
+  - Added comprehensive troubleshooting guide for memory-related issues during engine building (`documents/troubleshooting_memory_issues.md`)
+  - Added GPU memory analysis utility (`scripts/check_gpu_memory.py`) to recommend optimal build settings
+  - Added automated engine building script (`scripts/build_large_model_engine.sh`) with memory-optimized defaults
+  - Documented solutions for Issue #4594: Memory allocation failures and "Could not find any implementation for node" errors
 
 
 ## 10.13.2 GA - 2025-8-18
