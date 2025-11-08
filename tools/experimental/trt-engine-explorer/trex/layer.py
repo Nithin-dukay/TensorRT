@@ -80,12 +80,119 @@ class Layer:
             self.bias_type = None
             self.bias_size = 0
 
+    def _detect_attention_fusion(self):
+        """Detect attention fusion type from TacticName and layer metadata.
+        
+        Returns:
+            str: Description of attention fusion type, or None if not detected
+        """
+        tactic_name = self.raw_dict.get('TacticName', '').lower()
+        layer_type = self.raw_dict.get('LayerType', '').lower()
+        
+        # Check for FlashAttention patterns
+        if 'flash' in tactic_name or 'flash_attention' in tactic_name:
+            return "FlashAttention"
+        
+        # Check for fused multi-head attention patterns
+        if any(pattern in tactic_name for pattern in ['fmha', 'fused_multihead', 'multihead_attention']):
+            return "Fused Multi-Head Attention"
+        
+        # Check for attention-related patterns
+        if any(pattern in tactic_name for pattern in ['attention', 'qkv', 'softmax_qk']):
+            return "Fused Attention"
+        
+        # Check for Myelin attention fusion
+        if 'myelin' in layer_type and any(pattern in self.name.lower() for pattern in ['attention', 'qkv', 'mha']):
+            return "Myelin Fused Attention"
+        
+        return None
+    
+    def _detect_quantization_info(self):
+        """Extract quantization information from layer metadata.
+        
+        Returns:
+            dict: Dictionary with quantization details, or None if not quantized
+        """
+        quant_info = {}
+        
+        # Check for explicit quantization indicators
+        if 'Int8' in str(self.raw_dict.get('TacticName', '')):
+            quant_info['mode'] = 'INT8'
+        elif 'FP8' in str(self.raw_dict.get('TacticName', '')):
+            quant_info['mode'] = 'FP8'
+        
+        # Check input/output precision for implicit quantization
+        input_precisions = set()
+        output_precisions = set()
+        
+        for inp in self.inputs:
+            if inp.precision:
+                input_precisions.add(inp.precision)
+        
+        for out in self.outputs:
+            if out.precision:
+                output_precisions.add(out.precision)
+        
+        # Detect implicit quantization (precision mismatch)
+        if input_precisions and output_precisions:
+            if any(p in input_precisions for p in ['INT8', 'FP8', 'INT4', 'FP4']) or \
+               any(p in output_precisions for p in ['INT8', 'FP8', 'INT4', 'FP4']):
+                quant_info['input_precision'] = ', '.join(sorted(input_precisions))
+                quant_info['output_precision'] = ', '.join(sorted(output_precisions))
+                
+                # Detect implicit quantization mode
+                if 'FP16' in input_precisions or 'FP32' in input_precisions:
+                    if any(p in output_precisions for p in ['INT8', 'FP8', 'INT4', 'FP4']):
+                        quant_info['implicit_quantization'] = 'Yes'
+        
+        return quant_info if quant_info else None
+    
+    def _is_myelin_layer(self):
+        """Check if this is a Myelin-fused layer.
+        
+        Returns:
+            bool: True if this is a Myelin layer
+        """
+        layer_type = self.raw_dict.get('LayerType', '').lower()
+        tactic_name = self.raw_dict.get('TacticName', '').lower()
+        
+        return 'myelin' in layer_type or 'myelin' in tactic_name
+    
     def tooltip(self):
+        """Generate enhanced tooltip with attention fusion and quantization info."""
         tip = ""
+        
+        # Add attention fusion information if detected
+        fusion_type = self._detect_attention_fusion()
+        if fusion_type:
+            tip += f"[FUSION INFO]\\n"
+            tip += f"Fusion Type: {fusion_type}\\n"
+            tip += "\\n"
+        
+        # Add quantization information if detected
+        quant_info = self._detect_quantization_info()
+        if quant_info:
+            tip += f"[QUANTIZATION INFO]\\n"
+            for key, value in quant_info.items():
+                formatted_key = key.replace('_', ' ').title()
+                tip += f"{formatted_key}: {value}\\n"
+            tip += "\\n"
+        
+        # Add Myelin-specific information
+        if self._is_myelin_layer():
+            tip += f"[MYELIN OPTIMIZATION]\\n"
+            tip += f"This layer is optimized by Myelin\\n"
+            if 'TacticName' in self.raw_dict:
+                tip += f"Myelin Kernel: {self.raw_dict['TacticName']}\\n"
+            tip += "\\n"
+        
+        # Add standard layer information
+        tip += "[LAYER DETAILS]\\n"
         for key, value in sorted(self.raw_dict.items()):
             if key not in ['InputRegions', 'OutputRegions', 'Inputs', 'Outputs',
                     'ParameterType', 'LayerName']:
-                tip += f"{key}:{value}\\n"
+                tip += f"{key}: {value}\\n"
+        
         return tip
 
     def __repr__(self):

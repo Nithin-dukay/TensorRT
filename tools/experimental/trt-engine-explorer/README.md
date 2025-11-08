@@ -13,6 +13,10 @@ The `trex` package contains an API and Jupyter notebooks for viewing and inspect
 
 * An engine plan graph (JSON) is loaded to a Pandas dataframe which allows slicing, querying, filtering, viewing and diagraming.
 * An engine plan graph can be visualized as SVG/PNG files.
+* **Enhanced layer tooltips** provide detailed information about:
+  * **Attention fusion types**: Automatically detects and displays FlashAttention, Fused Multi-Head Attention, and other attention fusion implementations
+  * **Quantization details**: Shows quantization mode (INT8, FP8, etc.), implicit quantization detection, and precision information
+  * **Myelin optimizations**: Identifies Myelin-fused layers and displays kernel information
 * Layer linters are an API for flagging potential performance hazards (preview feature).
 * Four Jupyter notebooks provide:
   * An introduction to `trex` tutorial.
@@ -89,6 +93,81 @@ The Python script `utils/process_engine.py` implements this workflow for ONNX mo
 <br>
 
 For more information see [TensorRT Engine Inspector](https://docs.nvidia.com/deeplearning/tensorrt/developer-guide/index.html#engine-inspector) and the [Tutorial](notebooks/tutorial.ipynb) notebook.
+</details>
+
+<details><summary><h1>Enhanced Tooltip Information</h1></summary>
+
+## Understanding Layer Tooltips
+
+Starting with this release, `trex` provides enhanced tooltip information that helps identify attention fusion implementations and quantization details. When you hover over a layer in the engine graph visualization or inspect layer details, you'll see structured information organized into sections:
+
+### Fusion Information
+When a layer uses attention fusion, the tooltip displays:
+```
+[FUSION INFO]
+Fusion Type: FlashAttention
+```
+
+Supported fusion types include:
+- **FlashAttention**: Indicates the layer uses FlashAttention optimization
+- **Fused Multi-Head Attention**: Standard fused multi-head attention implementation
+- **Fused Attention**: General attention fusion
+- **Myelin Fused Attention**: Attention operations fused by Myelin compiler
+
+### Quantization Information
+For quantized layers, the tooltip shows:
+```
+[QUANTIZATION INFO]
+Mode: INT8
+Input Precision: FP16
+Output Precision: INT8
+Implicit Quantization: Yes
+```
+
+This helps identify:
+- **Explicit quantization**: When INT8/FP8 mode is explicitly used
+- **Implicit quantization**: When precision changes between input and output (e.g., FP16 → INT8)
+- **Precision details**: Input and output data types for each layer
+
+### Myelin Optimization
+For Myelin-optimized layers:
+```
+[MYELIN OPTIMIZATION]
+This layer is optimized by Myelin
+Myelin Kernel: <kernel_name>
+```
+
+This indicates that the layer has been fused and optimized by TensorRT's Myelin compiler, which can combine multiple operations into a single efficient kernel.
+
+### Example Tooltip
+A complete tooltip for a fused attention layer might look like:
+```
+[FUSION INFO]
+Fusion Type: FlashAttention
+
+[QUANTIZATION INFO]
+Mode: INT8
+Input Precision: FP16
+Output Precision: INT8
+Implicit Quantization: Yes
+
+[MYELIN OPTIMIZATION]
+This layer is optimized by Myelin
+Myelin Kernel: myelin_fused_attention_int8_kernel
+
+[LAYER DETAILS]
+LayerType: CaskConvolution
+Name: attention_layer_0
+TacticName: flash_attention_int8_sm80
+...
+```
+
+This enhanced information helps answer questions like:
+- Is my attention layer using FlashAttention?
+- Is quantization being applied (explicitly or implicitly)?
+- Which layers are optimized by Myelin?
+- What precision is being used for computations?
+
 </details>
 
 <details><summary><h1>Jupyter Server</h1></summary>
