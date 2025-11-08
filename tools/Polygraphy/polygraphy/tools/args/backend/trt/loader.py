@@ -415,12 +415,12 @@ class TrtLoadNetworkArgs(BaseArgs):
                 "Loading from ONNX is not enabled and a network script was not provided!"
             )
 
-        def add_loader_if_nondefault(loader, result_var_name, **kwargs):
+        def add_loader_if_nondefault(loader_class, loader_name, result_var_name, **kwargs):
             loader_str = make_invocable_if_nondefault_kwargs(
-                loader, loader_name, **kwargs
+                loader_class, loader_name, **kwargs
             )
             if loader_str is not None:
-                script.add_import(imports=[loader], frm="polygraphy.backend.trt")
+                script.add_import(imports=[loader_class], frm="polygraphy.backend.trt")
                 return script.add_loader(loader_str, result_var_name)
             return loader_name
 
@@ -431,6 +431,7 @@ class TrtLoadNetworkArgs(BaseArgs):
             pps = make_invocable("InvokeFromScript", script_path, name=func_name)
             loader_name = add_loader_if_nondefault(
                 "PostprocessNetwork",
+                loader_name,
                 f"postprocess_step_{i}",
                 func=pps,
                 name=f"{script_path}:{func_name}",
@@ -438,25 +439,28 @@ class TrtLoadNetworkArgs(BaseArgs):
 
         loader_name = add_loader_if_nondefault(
             "ModifyNetworkOutputs",
+            loader_name,
             "set_network_outputs",
             outputs=outputs,
             exclude_outputs=self.exclude_outputs,
         )
         loader_name = add_loader_if_nondefault(
             "SetLayerPrecisions",
+            loader_name,
             "set_layer_precisions",
             layer_precisions=self.layer_precisions,
         )
         loader_name = add_loader_if_nondefault(
             "SetTensorDatatypes",
+            loader_name,
             "set_tensor_datatypes",
             tensor_datatypes=self.tensor_datatypes,
         )
         loader_name = add_loader_if_nondefault(
-            "SetTensorFormats", "set_tensor_formats", tensor_formats=self.tensor_formats
+            "SetTensorFormats", loader_name, "set_tensor_formats", tensor_formats=self.tensor_formats
         )
         loader_name = add_loader_if_nondefault(
-            "MarkDebug", "mark_debug", mark_debug=self.mark_debug
+            "MarkDebug", loader_name, "mark_debug", mark_debug=self.mark_debug
         )
 
         return loader_name
