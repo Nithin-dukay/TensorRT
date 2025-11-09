@@ -1,0 +1,21 @@
+diff --git a/parsers/onnx/onnxOpImporters.cpp b/parsers/onnx/onnxOpImporters.cpp
+index 0971f5f..01124be 100644
+--- a/parsers/onnx/onnxOpImporters.cpp
++++ b/parsers/onnx/onnxOpImporters.cpp
+@@ -5470,6 +5470,16 @@ DEFINE_BUILTIN_OP_IMPORTER(GridSample)
+             << gridRank << ", rank of input = " << inputRank << ".",
+         node, nodeIdx, ErrorCode::kINVALID_NODE);
+ 
++    // TensorRT's IGridSampleLayer only supports 4D tensors
++    ONNXTRT_CHECK_NODE((inputRank == 4),
++        "TensorRT only supports 4D input tensors for GridSample. Got input rank = " << inputRank
++            << ". Consider reshaping 5D tensors by merging batch dimensions or processing slices separately.",
++        node, nodeIdx, ErrorCode::kUNSUPPORTED_NODE);
++    ONNXTRT_CHECK_NODE((gridRank == 4),
++        "TensorRT only supports 4D grid tensors for GridSample. Got grid rank = " << gridRank
++            << ". Consider reshaping 5D tensors by merging batch dimensions or processing slices separately.",
++        node, nodeIdx, ErrorCode::kUNSUPPORTED_NODE);
++
+     // Add grid sample layer
+     nvinfer1::IGridSampleLayer* layer = N_CHECK(ctx->network()->addGridSample(input, grid));
+     ctx->registerLayer(layer, node);
