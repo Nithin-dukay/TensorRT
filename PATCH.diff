@@ -1,0 +1,115 @@
+diff --git a/samples/common/common.h b/samples/common/common.h
+index 1234567..abcdefg 100644
+--- a/samples/common/common.h
++++ b/samples/common/common.h
+@@ -94,12 +94,45 @@
+ #undef CHECK_WITH_STREAM
+ #define CHECK_WITH_STREAM(status, stream)                                                                              \
+     do                                                                                                                 \
+     {                                                                                                                  \
+         if ((status) != cudaSuccess)                                                                                   \
+         {                                                                                                              \
+             stream << "Cuda failure at " << __FILE__ << ":" << __LINE__ << ": " << cudaGetErrorString(status)          \
+                    << std::endl;                                                                                       \
++            if ((status) == cudaErrorInsufficientDriver)                                                               \
++            {                                                                                                          \
++                int32_t driverVersion = 0;                                                                             \
++                int32_t runtimeVersion = 0;                                                                            \
++                cudaError_t driverErr = cudaDriverGetVersion(&driverVersion);                                          \
++                cudaError_t runtimeErr = cudaRuntimeGetVersion(&runtimeVersion);                                       \
++                stream << "CUDA Version Mismatch Details:" << std::endl;                                               \
++                if (driverErr == cudaSuccess)                                                                          \
++                {                                                                                                      \
++                    stream << "  CUDA Driver Version: " << (driverVersion / 1000) << "."                               \
++                           << ((driverVersion % 1000) / 10) << std::endl;                                              \
++                }                                                                                                      \
++                else                                                                                                   \
++                {                                                                                                      \
++                    stream << "  CUDA Driver Version: Unable to query (error: "                                        \
++                           << cudaGetErrorString(driverErr) << ")" << std::endl;                                       \
++                }                                                                                                      \
++                if (runtimeErr == cudaSuccess)                                                                         \
++                {                                                                                                      \
++                    stream << "  CUDA Runtime Version: " << (runtimeVersion / 1000) << "."                             \
++                           << ((runtimeVersion % 1000) / 10) << std::endl;                                             \
++                }                                                                                                      \
++                else                                                                                                   \
++                {                                                                                                      \
++                    stream << "  CUDA Runtime Version: Unable to query" << std::endl;                                  \
++                }                                                                                                      \
++                stream << std::endl;                                                                                   \
++                stream << "Possible solutions:" << std::endl;                                                          \
++                stream << "  1. Update your NVIDIA driver to match or exceed the CUDA runtime version" << std::endl;   \
++                stream << "  2. Rebuild TensorRT with a CUDA toolkit version that matches your driver" << std::endl;   \
++                stream << "  3. Check CUDA installation: http://docs.nvidia.com/cuda/cuda-installation-guide-linux/"   \
++                       << std::endl;                                                                                   \
++            }                                                                                                          \
+             exit(EXIT_FAILURE);                                                                                        \
+         }                                                                                                              \
+     } while (0)
+ 
+ #undef CHECK
+
+diff --git a/samples/common/sampleDevice.cpp b/samples/common/sampleDevice.cpp
+index 2345678..bcdefgh 100644
+--- a/samples/common/sampleDevice.cpp
++++ b/samples/common/sampleDevice.cpp
+@@ -42,10 +42,57 @@ std::string getUuidString(cudaUUID_t uuid)
+     return ss.str();
+ }
+ 
++void checkCudaVersionCompatibility(std::ostream& os)
++{
++    int32_t driverVersion = 0;
++    int32_t runtimeVersion = 0;
++    
++    // Try to get driver version first - this is a lightweight call
++    cudaError_t driverErr = cudaDriverGetVersion(&driverVersion);
++    cudaError_t runtimeErr = cudaRuntimeGetVersion(&runtimeVersion);
++    
++    if (driverErr != cudaSuccess || runtimeErr != cudaSuccess)
++    {
++        // If we can't query versions, let the normal error handling take over
++        return;
++    }
++    
++    // Check if driver version is sufficient for runtime
++    if (driverVersion < runtimeVersion)
++    {
++        os << "WARNING: CUDA Driver/Runtime Version Mismatch Detected!" << std::endl;
++        os << "  CUDA Driver Version:  " << (driverVersion / 1000) << "." 
++           << ((driverVersion % 1000) / 10) << std::endl;
++        os << "  CUDA Runtime Version: " << (runtimeVersion / 1000) << "." 
++           << ((runtimeVersion % 1000) / 10) << std::endl;
++        os << std::endl;
++        os << "The CUDA driver version is older than the CUDA runtime version used to build this application." << std::endl;
++        os << "This may cause initialization failures." << std::endl;
++        os << std::endl;
++        os << "Recommended actions:" << std::endl;
++        os << "  1. Update your NVIDIA driver to version supporting CUDA " << (runtimeVersion / 1000) << "." 
++           << ((runtimeVersion % 1000) / 10) << " or higher" << std::endl;
++        os << "  2. Or rebuild TensorRT with CUDA " << (driverVersion / 1000) << "." 
++           << ((driverVersion % 1000) / 10) << " toolkit to match your driver" << std::endl;
++        os << "  3. Visit: http://docs.nvidia.com/cuda/cuda-installation-guide-linux/" << std::endl;
++        os << std::endl;
++    }
++    else if (driverVersion > runtimeVersion)
++    {
++        // Driver is newer than runtime - this is usually fine (forward compatibility)
++        os << "INFO: CUDA Driver version (" << (driverVersion / 1000) << "." 
++           << ((driverVersion % 1000) / 10) << ") is newer than Runtime version (" 
++           << (runtimeVersion / 1000) << "." << ((runtimeVersion % 1000) / 10) 
++           << "). This is typically fine due to forward compatibility." << std::endl;
++        os << std::endl;
++    }
++}
++
+ void setCudaDevice(int32_t device, std::ostream& os)
+ {
+     os << "=== Device Information ===" << std::endl;
++    
++    // Check CUDA version compatibility before making any CUDA calls
++    checkCudaVersionCompatibility(os);
+ 
+     // Get the number of visible GPUs.
+     int32_t nbDevices{-1};

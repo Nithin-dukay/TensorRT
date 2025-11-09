@@ -98,6 +98,39 @@ using namespace nvinfer1;
         {                                                                                                              \
             stream << "Cuda failure at " << __FILE__ << ":" << __LINE__ << ": " << cudaGetErrorString(status)          \
                    << std::endl;                                                                                       \
+            if ((status) == cudaErrorInsufficientDriver)                                                               \
+            {                                                                                                          \
+                int32_t driverVersion = 0;                                                                             \
+                int32_t runtimeVersion = 0;                                                                            \
+                cudaError_t driverErr = cudaDriverGetVersion(&driverVersion);                                          \
+                cudaError_t runtimeErr = cudaRuntimeGetVersion(&runtimeVersion);                                       \
+                stream << "CUDA Version Mismatch Details:" << std::endl;                                               \
+                if (driverErr == cudaSuccess)                                                                          \
+                {                                                                                                      \
+                    stream << "  CUDA Driver Version: " << (driverVersion / 1000) << "."                               \
+                           << ((driverVersion % 1000) / 10) << std::endl;                                              \
+                }                                                                                                      \
+                else                                                                                                   \
+                {                                                                                                      \
+                    stream << "  CUDA Driver Version: Unable to query (error: "                                        \
+                           << cudaGetErrorString(driverErr) << ")" << std::endl;                                       \
+                }                                                                                                      \
+                if (runtimeErr == cudaSuccess)                                                                         \
+                {                                                                                                      \
+                    stream << "  CUDA Runtime Version: " << (runtimeVersion / 1000) << "."                             \
+                           << ((runtimeVersion % 1000) / 10) << std::endl;                                             \
+                }                                                                                                      \
+                else                                                                                                   \
+                {                                                                                                      \
+                    stream << "  CUDA Runtime Version: Unable to query" << std::endl;                                  \
+                }                                                                                                      \
+                stream << std::endl;                                                                                   \
+                stream << "Possible solutions:" << std::endl;                                                          \
+                stream << "  1. Update your NVIDIA driver to match or exceed the CUDA runtime version" << std::endl;   \
+                stream << "  2. Rebuild TensorRT with a CUDA toolkit version that matches your driver" << std::endl;   \
+                stream << "  3. Check CUDA installation: http://docs.nvidia.com/cuda/cuda-installation-guide-linux/"   \
+                       << std::endl;                                                                                   \
+            }                                                                                                          \
             exit(EXIT_FAILURE);                                                                                        \
         }                                                                                                              \
     } while (0)

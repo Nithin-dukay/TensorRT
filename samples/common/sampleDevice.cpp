@@ -43,9 +43,58 @@ std::string getUuidString(cudaUUID_t uuid)
     return ss.str();
 }
 
+void checkCudaVersionCompatibility(std::ostream& os)
+{
+    int32_t driverVersion = 0;
+    int32_t runtimeVersion = 0;
+    
+    // Try to get driver version first - this is a lightweight call
+    cudaError_t driverErr = cudaDriverGetVersion(&driverVersion);
+    cudaError_t runtimeErr = cudaRuntimeGetVersion(&runtimeVersion);
+    
+    if (driverErr != cudaSuccess || runtimeErr != cudaSuccess)
+    {
+        // If we can't query versions, let the normal error handling take over
+        return;
+    }
+    
+    // Check if driver version is sufficient for runtime
+    if (driverVersion < runtimeVersion)
+    {
+        os << "WARNING: CUDA Driver/Runtime Version Mismatch Detected!" << std::endl;
+        os << "  CUDA Driver Version:  " << (driverVersion / 1000) << "." 
+           << ((driverVersion % 1000) / 10) << std::endl;
+        os << "  CUDA Runtime Version: " << (runtimeVersion / 1000) << "." 
+           << ((runtimeVersion % 1000) / 10) << std::endl;
+        os << std::endl;
+        os << "The CUDA driver version is older than the CUDA runtime version used to build this application." << std::endl;
+        os << "This may cause initialization failures." << std::endl;
+        os << std::endl;
+        os << "Recommended actions:" << std::endl;
+        os << "  1. Update your NVIDIA driver to version supporting CUDA " << (runtimeVersion / 1000) << "." 
+           << ((runtimeVersion % 1000) / 10) << " or higher" << std::endl;
+        os << "  2. Or rebuild TensorRT with CUDA " << (driverVersion / 1000) << "." 
+           << ((driverVersion % 1000) / 10) << " toolkit to match your driver" << std::endl;
+        os << "  3. Visit: http://docs.nvidia.com/cuda/cuda-installation-guide-linux/" << std::endl;
+        os << std::endl;
+    }
+    else if (driverVersion > runtimeVersion)
+    {
+        // Driver is newer than runtime - this is usually fine (forward compatibility)
+        os << "INFO: CUDA Driver version (" << (driverVersion / 1000) << "." 
+           << ((driverVersion % 1000) / 10) << ") is newer than Runtime version (" 
+           << (runtimeVersion / 1000) << "." << ((runtimeVersion % 1000) / 10) 
+           << "). This is typically fine due to forward compatibility." << std::endl;
+        os << std::endl;
+    }
+}
+
 void setCudaDevice(int32_t device, std::ostream& os)
 {
     os << "=== Device Information ===" << std::endl;
+    
+    // Check CUDA version compatibility before making any CUDA calls
+    checkCudaVersionCompatibility(os);
 
     // Get the number of visible GPUs.
     int32_t nbDevices{-1};
