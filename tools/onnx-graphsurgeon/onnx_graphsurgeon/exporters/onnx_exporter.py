@@ -129,14 +129,48 @@ class NumpyArrayConverter(object):
         return self.func(arr)
 
 
+def _convert_float32_to_bfloat16(x):
+    """Convert float32 to bfloat16 using ml_dtypes library."""
+    try:
+        import ml_dtypes
+        # Convert to bfloat16 and then view as uint16
+        return np.array(x, dtype=ml_dtypes.bfloat16).view(np.uint16)
+    except ImportError:
+        # Fallback to onnx.helper if ml_dtypes is not available and onnx.helper still has the function
+        if hasattr(onnx.helper, 'float32_to_bfloat16'):
+            return onnx.helper.float32_to_bfloat16(x)
+        else:
+            raise ImportError(
+                "ml_dtypes library is required for bfloat16 conversion with ONNX 1.20.0+. "
+                "Please install it with: pip install ml_dtypes"
+            )
+
+
+def _convert_float32_to_float8e4m3fn(x):
+    """Convert float32 to float8_e4m3fn using ml_dtypes library."""
+    try:
+        import ml_dtypes
+        # Convert to float8_e4m3fn and then view as uint8
+        return np.array(x, dtype=ml_dtypes.float8_e4m3fn).view(np.uint8)
+    except ImportError:
+        # Fallback to onnx.helper if ml_dtypes is not available and onnx.helper still has the function
+        if hasattr(onnx.helper, 'float32_to_float8e4m3'):
+            return onnx.helper.float32_to_float8e4m3(x, fn=True, uz=False)
+        else:
+            raise ImportError(
+                "ml_dtypes library is required for float8 conversion with ONNX 1.20.0+. "
+                "Please install it with: pip install ml_dtypes"
+            )
+
+
 _NUMPY_ARRAY_CONVERTERS = {
     onnx.TensorProto.BFLOAT16: NumpyArrayConverter(
-        np.uint16, onnx.helper.float32_to_bfloat16
+        np.uint16, _convert_float32_to_bfloat16
     ),
     # FP8 in TensorRT supports negative zeros, no infinities
     # See https://onnx.ai/onnx/technical/float8.html#papers
     onnx.TensorProto.FLOAT8E4M3FN: NumpyArrayConverter(
-        np.uint8, lambda x: onnx.helper.float32_to_float8e4m3(x, fn=True, uz=False)
+        np.uint8, _convert_float32_to_float8e4m3fn
     ),
 }
 
