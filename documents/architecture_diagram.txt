@@ -1,0 +1,315 @@
+================================================================================
+TensorRT API Design Pattern: Three-Layer Architecture
+================================================================================
+
+OVERVIEW:
+---------
+This diagram illustrates why VRuntime exists and how it provides ABI stability.
+
+
+LAYER 1: PUBLIC INTERFACE (User-Facing API)
+============================================
+
+┌─────────────────────────────────────────────────────────────────────┐
+│                         IRuntime                                    │
+│  Location: include/NvInferRuntime.h                                 │
+│  Purpose: User-facing API                                           │
+├─────────────────────────────────────────────────────────────────────┤
+│  class IRuntime : public INoCopy {                                  │
+│  public:                                                            │
+│      // NO virtual methods - no vtable!                            │
+│      void setDLACore(int32_t core) noexcept {                      │
+│          mImpl->setDLACore(core);  // Inline delegation            │
+│      }                                                              │
+│                                                                     │
+│      int32_t getDLACore() const noexcept {                         │
+│          return mImpl->getDLACore();  // Inline delegation         │
+│      }                                                              │
+│                                                                     │
+│  protected:                                                         │
+│      apiv::VRuntime* mImpl;  // Pointer to virtual interface       │
+│  };                                                                 │
+└─────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    │ mImpl pointer
+                                    │ (inline delegation)
+                                    ▼
+
+LAYER 2: VIRTUAL INTERFACE (ABI Boundary)
+==========================================
+
+┌─────────────────────────────────────────────────────────────────────┐
+│                         VRuntime                                    │
+│  Location: include/NvInferImpl.h (namespace apiv)                   │
+│  Purpose: ABI stability boundary                                    │
+├─────────────────────────────────────────────────────────────────────┤
+│  class VRuntime : public VRoot {                                    │
+│  public:                                                            │
+│      // Pure virtual methods - has vtable                          │
+│      virtual void setDLACore(int32_t core) noexcept = 0;           │
+│      virtual int32_t getDLACore() const noexcept = 0;              │
+│      virtual void setGpuAllocator(IGpuAllocator*) noexcept = 0;    │
+│      virtual ILogger* getLogger() const noexcept = 0;              │
+│      // ... more virtual methods ...                               │
+│                                                                     │
+│      // NEW methods can be added HERE without breaking ABI!        │
+│      virtual void newMethod() noexcept = 0;  // ✅ Safe!           │
+│  };                                                                 │
+└─────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    │ virtual dispatch
+                                    │ (vtable lookup)
+                                    ▼
+
+LAYER 3: CONCRETE IMPLEMENTATION (Hidden)
+==========================================
+
+┌─────────────────────────────────────────────────────────────────────┐
+│                      RuntimeImpl                                    │
+│  Location: Internal to TensorRT library (not in public headers)     │
+│  Purpose: Actual implementation                                     │
+├─────────────────────────────────────────────────────────────────────┤
+│  class RuntimeImpl : public apiv::VRuntime {                        │
+│  private:                                                           │
+│      int32_t mDLACore{-1};                                          │
+│      IGpuAllocator* mAllocator{nullptr};                           │
+│      ILogger* mLogger{nullptr};                                     │
+│      // ... internal data structures ...                           │
+│                                                                     │
+│  public:                                                            │
+│      void setDLACore(int32_t core) noexcept override {             │
+│          mDLACore = core;                                           │
+│          // Actual implementation logic                            │
+│      }                                                              │
+│                                                                     │
+│      int32_t getDLACore() const noexcept override {                │
+│          return mDLACore;                                           │
+│      }                                                              │
+│                                                                     │
+│      void newMethod() noexcept override {                          │
+│          // New functionality implementation                       │
+│      }                                                              │
+│  };                                                                 │
+└─────────────────────────────────────────────────────────────────────┘
+
+
+CALL FLOW:
+==========
+
+User Code:
+    runtime->setDLACore(0);
+        │
+        ▼
+    IRuntime::setDLACore(0)  [inline, no vtable lookup]
+        │
+        ▼
+    mImpl->setDLACore(0)  [pointer dereference]
+        │
+        ▼
+    VRuntime::setDLACore(0)  [virtual dispatch via vtable]
+        │
+        ▼
+    RuntimeImpl::setDLACore(0)  [actual implementation]
+
+
+WHY THIS DESIGN?
+================
+
+PROBLEM: Direct Implementation (Without VRuntime)
+--------------------------------------------------
+
+┌─────────────────────────────────────────────────────────────────────┐
+│  class IRuntime {                                                   │
+│      virtual void method1() = 0;  // vtable entry 0                │
+│      virtual void method2() = 0;  // vtable entry 1                │
+│  };                                                                 │
+│                                                                     │
+│  // Version 2: Add new method                                      │
+│  class IRuntime {                                                   │
+│      virtual void method1() = 0;  // vtable entry 0                │
+│      virtual void method2() = 0;  // vtable entry 1                │
+│      virtual void method3() = 0;  // vtable entry 2  ❌ BREAKS ABI!│
+│  };                                                                 │
+│                                                                     │
+│  Result: Code compiled against v1 crashes with v2 library!         │
+└─────────────────────────────────────────────────────────────────────┘
+
+
+SOLUTION: VRuntime Pattern
+---------------------------
+
+┌─────────────────────────────────────────────────────────────────────┐
+│  // IRuntime has NO vtable (no virtual methods)                    │
+│  class IRuntime {                                                   │
+│      void method1() { mImpl->method1(); }  // inline               │
+│      void method2() { mImpl->method2(); }  // inline               │
+│      void method3() { mImpl->method3(); }  // inline ✅ Safe!      │
+│  protected:                                                         │
+│      VRuntime* mImpl;                                               │
+│  };                                                                 │
+│                                                                     │
+│  // VRuntime has vtable, but can be extended at the end            │
+│  class VRuntime {                                                   │
+│      virtual void method1() = 0;  // vtable entry 0                │
+│      virtual void method2() = 0;  // vtable entry 1                │
+│      virtual void method3() = 0;  // vtable entry 2 ✅ Safe!       │
+│  };                                                                 │
+│                                                                     │
+│  Result: Code compiled against v1 works perfectly with v2!         │
+└─────────────────────────────────────────────────────────────────────┘
+
+
+BENEFITS:
+=========
+
+1. ABI STABILITY
+   ✅ Binary compatibility across versions
+   ✅ Old apps work with new libraries
+   ✅ New apps work with old libraries (within limits)
+
+2. API STABILITY
+   ✅ Public interface doesn't change
+   ✅ Class layout remains constant
+   ✅ No vtable in public interface
+
+3. IMPLEMENTATION FLEXIBILITY
+   ✅ Internal details can change freely
+   ✅ Optimizations don't affect users
+   ✅ Platform-specific code is hidden
+
+4. EXTENSIBILITY
+   ✅ New methods can be added safely
+   ✅ Existing methods can be enhanced
+   ✅ Backward compatibility maintained
+
+5. PLUGIN ECOSYSTEM
+   ✅ Plugins remain compatible across versions
+   ✅ Multiple TensorRT versions can coexist
+   ✅ Stable plugin interfaces
+
+
+VTABLE LAYOUT COMPARISON:
+==========================
+
+WITHOUT VRuntime (Direct Implementation):
+-----------------------------------------
+IRuntime vtable (Version 1):
+┌──────────────────┐
+│ method1()        │ ← offset 0
+├──────────────────┤
+│ method2()        │ ← offset 8
+└──────────────────┘
+
+IRuntime vtable (Version 2):
+┌──────────────────┐
+│ method1()        │ ← offset 0
+├──────────────────┤
+│ method2()        │ ← offset 8
+├──────────────────┤
+│ method3()        │ ← offset 16  ❌ Code compiled for v1 doesn't know about this!
+└──────────────────┘
+
+Result: CRASH or UNDEFINED BEHAVIOR
+
+
+WITH VRuntime (TensorRT Pattern):
+----------------------------------
+IRuntime (Version 1 and 2):
+┌──────────────────┐
+│ No vtable!       │ ← Just a pointer to VRuntime
+│ mImpl            │ ← Always at same offset
+└──────────────────┘
+
+VRuntime vtable (Version 1):
+┌──────────────────┐
+│ method1()        │ ← offset 0
+├──────────────────┤
+│ method2()        │ ← offset 8
+└──────────────────┘
+
+VRuntime vtable (Version 2):
+┌──────────────────┐
+│ method1()        │ ← offset 0  ✅ Same as v1
+├──────────────────┤
+│ method2()        │ ← offset 8  ✅ Same as v1
+├──────────────────┤
+│ method3()        │ ← offset 16 ✅ New, but doesn't affect v1 code
+└──────────────────┘
+
+Result: WORKS PERFECTLY
+
+
+REAL-WORLD SCENARIO:
+====================
+
+Scenario: User compiles app with TensorRT 10.0, runs with TensorRT 10.1
+
+WITHOUT VRuntime:
+-----------------
+TensorRT 10.0: User compiles app
+    │
+    ├─ App expects IRuntime vtable with 20 entries
+    │
+TensorRT 10.1: Adds 5 new virtual methods
+    │
+    ├─ IRuntime vtable now has 25 entries
+    │
+    └─ User's app: CRASH! ❌
+       (Tries to call method at wrong vtable offset)
+
+
+WITH VRuntime:
+--------------
+TensorRT 10.0: User compiles app
+    │
+    ├─ App uses IRuntime (no vtable)
+    ├─ App calls inline methods that delegate to VRuntime
+    │
+TensorRT 10.1: Adds 5 new methods to VRuntime (at end)
+    │
+    ├─ IRuntime interface unchanged (still no vtable)
+    ├─ VRuntime vtable extended (new entries at end)
+    ├─ Old vtable offsets unchanged
+    │
+    └─ User's app: WORKS PERFECTLY! ✅
+       (Inline methods still delegate correctly)
+
+
+CONCLUSION:
+===========
+
+VRuntime is NOT meaningless!
+
+It's a critical ABI stability layer that:
+  ✅ Enables TensorRT to evolve without breaking existing code
+  ✅ Maintains binary compatibility across versions
+  ✅ Supports a robust plugin ecosystem
+  ✅ Hides implementation details
+  ✅ Allows internal optimizations
+
+This is a sophisticated design pattern that prioritizes long-term stability
+over simplicity, which is essential for a widely-deployed library like TensorRT.
+
+
+RELATED PATTERNS:
+=================
+
+- Pimpl (Pointer to Implementation)
+- Bridge Pattern
+- Handle/Body Pattern
+
+TensorRT's pattern is specifically optimized for:
+- Shared library ABI stability
+- High-performance inline delegation
+- Version compatibility in a plugin ecosystem
+
+
+REFERENCES:
+===========
+
+- include/NvInferRuntime.h - Public API definitions
+- include/NvInferImpl.h - Virtual interface definitions
+- documents/DESIGN_PATTERN_EXPLANATION.md - Detailed explanation
+- documents/design_pattern_example.cpp - Working code example
+
+================================================================================
