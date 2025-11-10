@@ -15,7 +15,9 @@
 # limitations under the License.
 #
 
+import json
 import math
+import os
 
 from polygraphy import mod
 from polygraphy.mod.trt_importer import lazy_import_trt
@@ -28,13 +30,45 @@ trt_util = mod.lazy_import("polygraphy.backend.trt.util")
 
 
 class BaseMarker:
-    def __init__(self, max_layers, direction, num_layers_to_mark):
+    def __init__(self, max_layers, direction, num_layers_to_mark, network=None):
         self.max_layers = max_layers
         self.direction = direction
         self.num_layers_to_mark = num_layers_to_mark
+        self.network = network
         self.good = (
             max_layers + 1
         )  # Pretend marking all the layers gives us good accuracy.
+        self.layer_info = []  # Store layer information for detailed output
+        
+        # Collect layer information if network is provided
+        if self.network:
+            self._collect_layer_info()
+
+    def _collect_layer_info(self):
+        """Collect information about all layers in the network."""
+        for index in range(len(self.network)):
+            layer = self.network.get_layer(index)
+            layer_data = {
+                "index": index,
+                "name": layer.name,
+                "type": str(layer.type),
+                "inputs": [],
+                "outputs": []
+            }
+            
+            # Collect input tensor names
+            for i in range(layer.num_inputs):
+                inp = layer.get_input(i)
+                if inp:
+                    layer_data["inputs"].append(inp.name)
+            
+            # Collect output tensor names
+            for i in range(layer.num_outputs):
+                out = layer.get_output(i)
+                if out:
+                    layer_data["outputs"].append(out.name)
+            
+            self.layer_info.append(layer_data)
 
     def select_layers(self):
         if self.direction == "forward":
@@ -53,11 +87,113 @@ class BaseMarker:
         G_LOGGER.finish(
             f"To achieve acceptable accuracy, try running the {which_layers} {self.good} layer(s) in higher precision"
         )
+        
+        # Provide detailed layer information
+        if self.good <= self.max_layers and self.layer_info:
+            self._output_layer_details()
+            self._save_layer_info_to_file()
+
+    def _output_layer_details(self):
+        """Output detailed information about layers that need higher precision."""
+        G_LOGGER.info("")
+        G_LOGGER.info("=" * 80)
+        G_LOGGER.info("DETAILED LAYER INFORMATION")
+        G_LOGGER.info("=" * 80)
+        
+        # Determine which layers to show
+        if self.direction == "forward":
+            layer_indices = range(0, min(self.good, len(self.layer_info)))
+        else:
+            start_idx = max(0, self.max_layers - self.good)
+            layer_indices = range(start_idx, self.max_layers)
+        
+        # Show a summary first
+        G_LOGGER.info(f"\nLayers to run in higher precision (indices {min(layer_indices)} to {max(layer_indices)}):\n")
+        
+        # Show first 10 and last 10 if there are many layers
+        indices_list = list(layer_indices)
+        if len(indices_list) > 20:
+            display_indices = indices_list[:10] + indices_list[-10:]
+            show_ellipsis = True
+        else:
+            display_indices = indices_list
+            show_ellipsis = False
+        
+        for i, idx in enumerate(display_indices):
+            if show_ellipsis and i == 10:
+                G_LOGGER.info(f"    ... ({len(indices_list) - 20} more layers) ...")
+            
+            if idx < len(self.layer_info):
+                layer = self.layer_info[idx]
+                G_LOGGER.info(f"  [{idx:4d}] {layer['name']:50s} | Type: {layer['type']}")
+        
+        G_LOGGER.info("")
+        G_LOGGER.info("=" * 80)
+        G_LOGGER.info("HOW TO USE THIS INFORMATION")
+        G_LOGGER.info("=" * 80)
+        G_LOGGER.info("")
+        G_LOGGER.info("Option 1: Use --layer-precisions with layer names")
+        G_LOGGER.info("  You can specify individual layers by name:")
+        
+        # Show example with first few layer names
+        example_layers = []
+        for idx in list(layer_indices)[:3]:
+            if idx < len(self.layer_info):
+                example_layers.append(self.layer_info[idx]['name'])
+        
+        if example_layers:
+            example_str = " ".join([f"{name}:float32" for name in example_layers])
+            G_LOGGER.info(f"    --layer-precisions {example_str}")
+        
+        G_LOGGER.info("")
+        G_LOGGER.info("Option 2: Use a network postprocessing script")
+        G_LOGGER.info("  Create a script to programmatically set layer precisions.")
+        G_LOGGER.info("  See: examples/cli/run/08_adding_precision_constraints/")
+        G_LOGGER.info("")
+        G_LOGGER.info("Option 3: Review the generated layer information file")
+        G_LOGGER.info("  A detailed JSON file has been saved: polygraphy_debug_layers.json")
+        G_LOGGER.info("  This file contains complete information about all layers.")
+        G_LOGGER.info("")
+        G_LOGGER.info("=" * 80)
+
+    def _save_layer_info_to_file(self):
+        """Save layer information to a JSON file for easy reference."""
+        # Determine which layers to save
+        if self.direction == "forward":
+            layer_indices = range(0, min(self.good, len(self.layer_info)))
+        else:
+            start_idx = max(0, self.max_layers - self.good)
+            layer_indices = range(start_idx, self.max_layers)
+        
+        layers_to_save = [self.layer_info[idx] for idx in layer_indices if idx < len(self.layer_info)]
+        
+        output_data = {
+            "summary": {
+                "total_layers_in_network": self.max_layers,
+                "layers_needing_higher_precision": self.good,
+                "direction": self.direction,
+                "layer_range": f"{min(layer_indices)} to {max(layer_indices)}"
+            },
+            "layers": layers_to_save,
+            "usage_instructions": {
+                "layer_precisions_option": "Use --layer-precisions <layer_name>:float32 for each layer",
+                "example": f"--layer-precisions {layers_to_save[0]['name']}:float32" if layers_to_save else "",
+                "network_script": "See examples/cli/run/08_adding_precision_constraints/ for script-based approach"
+            }
+        }
+        
+        output_file = "polygraphy_debug_layers.json"
+        try:
+            with open(output_file, "w") as f:
+                json.dump(output_data, f, indent=2)
+            G_LOGGER.info(f"Layer information saved to: {os.path.abspath(output_file)}")
+        except Exception as e:
+            G_LOGGER.warning(f"Failed to save layer information to file: {e}")
 
 
 class BisectMarker(BaseMarker):
-    def __init__(self, max_layers, direction) -> None:
-        super().__init__(max_layers, direction, max_layers)
+    def __init__(self, max_layers, direction, network=None) -> None:
+        super().__init__(max_layers, direction, max_layers, network)
         self.bad = 0
 
     def step(self, success):
@@ -100,8 +236,8 @@ class BisectMarker(BaseMarker):
 
 
 class LinearMarker(BaseMarker):
-    def __init__(self, max_layers, direction) -> None:
-        super().__init__(max_layers, direction, 0)
+    def __init__(self, max_layers, direction, network=None) -> None:
+        super().__init__(max_layers, direction, 0, network)
 
     def step(self, success):
         if success:
@@ -204,9 +340,9 @@ class Precision(BaseCheckerSubtool):
         G_LOGGER.start(f"Using {self.precision} as higher precision")
 
         if args.mode == "linear":
-            self.layer_marker = LinearMarker(len(network), args.direction)
+            self.layer_marker = LinearMarker(len(network), args.direction, network)
         elif args.mode == "bisect":
-            self.layer_marker = BisectMarker(len(network), args.direction)
+            self.layer_marker = BisectMarker(len(network), args.direction, network)
 
         self.original_precisions = {}
         for index, layer in enumerate(network):
