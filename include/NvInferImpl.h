@@ -236,9 +236,36 @@ using SerializationFlags = uint32_t;
 //! API classes.
 //!
 
+//!
+//! ## Design Pattern: Three-Layer Architecture for ABI Stability
+//!
+//! TensorRT uses a three-layer architecture to maintain binary compatibility across versions:
+//!
+//! **Layer 1: Public API (e.g., IRuntime)** - Pure virtual interface in public headers
+//! **Layer 2: Virtual Implementation (e.g., VRuntime)** - Abstract interface in this file  
+//! **Layer 3: Concrete Implementation (e.g., RuntimeImpl)** - Hidden inside the library
+//!
+//! ### Why VRuntime Instead of Direct RuntimeImpl?
+//!
+//! 1. **ABI Stability**: IRuntime only contains a pointer, not data members
+//! 2. **Version Compatibility**: New methods can be added to VRuntime vtable
+//! 3. **Cross-Compiler Safety**: Avoids exposing STL types with varying layouts
+//! 4. **Implementation Hiding**: RuntimeImpl can change without recompiling apps
+//! 5. **Shared Library Safety**: Virtual calls safely cross library boundaries
+//!
+//! See documents/API_DESIGN_PATTERN.md for detailed explanation.
+//!
+
 namespace apiv
 {
 
+//!
+//! \\class VRoot
+//! \\brief Base class for all virtual implementation interfaces.
+//!
+//! VRoot serves as the common base for all V* classes (VRuntime, VBuilder, etc.)
+//! providing a virtual destructor to ensure proper cleanup across library boundaries.
+//!
 class VRoot
 {
 public:
