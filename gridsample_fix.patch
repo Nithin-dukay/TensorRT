@@ -1,0 +1,31 @@
+diff --git a/docs/operators.md b/docs/operators.md
+index c1649ba..b6d2a87 100644
+--- a/docs/operators.md
++++ b/docs/operators.md
+@@ -82,7 +82,7 @@ TensorRT supports the following ONNX data types: DOUBLE, FLOAT32, FLOAT16, BFLOA
+ | GlobalMaxPool             | Y          | FP32, FP16, BF16 |
+ | Greater                   | Y          | FP32, FP16, BF16, INT32, INT64 |
+ | GreaterOrEqual            | Y          | FP32, FP16, BF16, INT32, INT64 |
+-| GridSample                | Y          | FP32, FP16 | Input must be 4D input.
++| GridSample                | Y          | FP32, FP16 | Input and grid tensors must be 4D (NCHW format). 5D tensors are not supported.
+ | GroupNormalization        | Y          | FP32, FP16, BF16 |
+ | GRU                       | Y          | FP32, FP16, BF16 | For bidirectional GRUs, activation functions must be the same for both the forward and reverse pass
+ | HammingWindow             | Y          |
+diff --git a/onnxOpImporters.cpp b/onnxOpImporters.cpp
+index 0971f5f..16a600d 100644
+--- a/onnxOpImporters.cpp
++++ b/onnxOpImporters.cpp
+@@ -5470,6 +5470,13 @@ DEFINE_BUILTIN_OP_IMPORTER(GridSample)
+             << gridRank << ", rank of input = " << inputRank << ".",
+         node, nodeIdx, ErrorCode::kINVALID_NODE);
+ 
++    // TensorRT only supports 4D tensors for GridSample
++    ONNXTRT_CHECK_NODE((inputRank == 4),
++        "TensorRT only supports 4D input tensors for GridSample. Input tensor has rank " << inputRank
++            << ". For 5D tensors, consider reshaping to 4D by merging batch and depth dimensions, "
++            << "processing in a loop, or using alternative interpolation methods.",
++        node, nodeIdx, ErrorCode::kUNSUPPORTED_NODE);
++
+     // Add grid sample layer
+     nvinfer1::IGridSampleLayer* layer = N_CHECK(ctx->network()->addGridSample(input, grid));
+     ctx->registerLayer(layer, node);
