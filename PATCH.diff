@@ -1,0 +1,21 @@
+diff --git a/parsers/onnx/importerUtils.cpp b/parsers/onnx/importerUtils.cpp
+index 1234567..abcdefg 100644
+--- a/parsers/onnx/importerUtils.cpp
++++ b/parsers/onnx/importerUtils.cpp
+@@ -175,6 +175,15 @@ void broadcastTensor(ImporterContext* ctx, nvinfer1::ITensor*& t, int const nbD
+         nvinfer1::IShuffleLayer* reshape
+             = addShuffle(ctx, *t, concat(ctx, fillShapeVector(ctx, 1, shapeVector(nbDims - nbInputDims)), shapeOf(*t)));
+         ctx->registerLayer(reshape, "ONNXTRT_Broadcast", nullptr);
+         t = N_CHECK(reshape->getOutput(0));
++        
++        // For boolean tensors, add an identity layer after broadcasting to help TensorRT's optimizer
++        // handle the pattern correctly, especially when used with elementwise boolean operations (AND, OR, XOR).
++        // This prevents "Could not find any implementation for node" errors in the Myelin engine.
++        if (t->getType() == nvinfer1::DataType::kBOOL)
++        {
++            nvinfer1::IIdentityLayer* identity = N_CHECK(ctx->network()->addIdentity(*t));
++            ctx->registerLayer(identity, "ONNXTRT_BoolBroadcastIdentity", nullptr);
++            t = N_CHECK(identity->getOutput(0));
++        }
+     }
+ }
