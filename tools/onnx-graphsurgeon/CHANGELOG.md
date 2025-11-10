@@ -2,6 +2,20 @@
 
 Dates are in YYYY-MM-DD format.
 
+## v0.5.9 (TBD)
+
+### Added
+
+- Added TROUBLESHOOTING.md guide for common issues and solutions
+- Added COMPATIBILITY.md documentation for version compatibility information
+- Added version_check.py utility for diagnosing compatibility issues
+- Added check_installation.py script for verifying installation
+
+### Fixed
+
+- Improved documentation for Issue #4611: ModuleNotFoundError: No module named 'onnx.mapping'
+- Added better error messages and version constraint documentation in setup.py
+
 ## v0.5.8 (2025-04-08)
 
 ### Fixed

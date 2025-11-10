@@ -30,6 +30,11 @@ def no_publish():
 
 REQUIRED_PACKAGES = [
     "numpy",
+    # ONNX version constraints:
+    # - Minimum 1.14.0: Required for onnx.helper.get_all_tensor_dtypes() API
+    # - Maximum 1.16.1: Pinned to avoid DLL initialization issues on Windows (see ONNX issue #6267)
+    # Note: onnx.mapping API was deprecated and removed in ONNX 1.15+
+    # This package uses the new onnx.helper API (since v0.4.0)
     "onnx>=1.14.0,<=1.16.1",
 ]
 

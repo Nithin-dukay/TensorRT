@@ -6,6 +6,7 @@
 - [Introduction](#introduction)
 - [Installation](#installation)
 - [Examples](#examples)
+- [Troubleshooting](#troubleshooting)
 - [Understanding The Basics](#understanding-the-basics)
     - [Importers](#importers)
     - [IR](#ir)
@@ -57,6 +58,19 @@ python3 -m pip install onnx-graphsurgeon/dist/onnx_graphsurgeon-*-py2.py3-none-a
 The [examples](./examples) directory contains several examples of common use-cases of ONNX GraphSurgeon.
 
 The visualizations provided were generated using [Netron](https://github.com/lutzroeder/netron).
+
+
+## Troubleshooting
+
+If you encounter issues such as `ModuleNotFoundError: No module named 'onnx.mapping'` or other compatibility problems, please refer to the [TROUBLESHOOTING.md](./TROUBLESHOOTING.md) guide for solutions.
+
+**Quick Fix for Common Issues:**
+- **Error: `module 'onnx' has no attribute 'mapping'`**: Update to onnx-graphsurgeon >= 0.4.0
+  ```bash
+  pip install --upgrade onnx-graphsurgeon --extra-index-url https://pypi.ngc.nvidia.com
+  ```
+
+For detailed troubleshooting steps and version compatibility information, see [TROUBLESHOOTING.md](./TROUBLESHOOTING.md).
 
 
 ## Understanding The Basics
