@@ -24,6 +24,70 @@ Does using real input data improve the accuracy?
 
 - No, I still see accuracy issues even with real input data.
 
+    Go To: [Are You Using Reduced Precision?](#are-you-using-reduced-precision)
+
+
+## Are You Using Reduced Precision?
+
+Are you running TensorRT with reduced precision (e.g., `--fp16`, `--tf32`, `--int8`)?
+
+- Yes, I'm using reduced precision (especially FP16) and seeing NaN or Inf values in outputs.
+
+    Go To: [Debugging FP16 NaN Issues](#debugging-fp16-nan-issues)
+
+- Yes, I'm using reduced precision but not seeing NaN/Inf values, just accuracy degradation.
+
+    Go To: [Intermittent Or Not?](#intermittent-or-not)
+
+- No, I'm using FP32 (default precision).
+
+    Go To: [Intermittent Or Not?](#intermittent-or-not)
+
+
+## Debugging FP16 NaN Issues
+
+If you're seeing NaN (Not a Number) or Inf (Infinity) values when using FP16 precision, this is often
+due to numerical overflow/underflow or precision limitations of FP16. 
+
+First, verify this is FP16-specific by comparing against FP32:
+
+```bash
+# Test with FP32
+polygraphy run model.onnx --trt --onnxrt --validate
+
+# Test with FP16
+polygraphy run model.onnx --trt --fp16 --onnxrt --validate --fail-fast
+```
+
+If FP32 works but FP16 produces NaN values, you have an FP16 numerical precision issue.
+
+**Important Note on Layer-wise Debugging with FP16:**
+
+When attempting to use `--trt-outputs mark all` to debug FP16 NaN issues, you may encounter errors like:
+```
+[E] Error Code 2: Internal Error ([ShapeHostToDeviceCopy 0] requires bool or uint8 I/O 
+    but node can not be handled by Myelin. Operation is not supported.)
+```
+
+This occurs because marking all outputs can disable TensorRT's layer fusion and create incompatibilities
+with the Myelin optimizer. For detailed strategies to work around this limitation and debug FP16 NaN issues,
+see the comprehensive guide: [Debugging FP16 NaN Issues](./debug_fp16_nan_issues.md).
+
+The guide covers:
+- Alternative debugging strategies when `--trt-outputs mark all` fails
+- Binary search with selective output marking
+- Using model reduction to isolate problematic layers
+- Applying precision constraints to fix NaN issues
+- Common NaN patterns and their solutions
+
+After reviewing the FP16 debugging guide, return here to continue with general accuracy debugging if needed.
+
+- I've resolved the FP16 NaN issue using precision constraints.
+
+    Great! You may want to profile your model to understand the performance impact of the FP32 constraints.
+
+- The issue persists or I need to continue debugging.
+
     Go To: [Intermittent Or Not?](#intermittent-or-not)
 
 

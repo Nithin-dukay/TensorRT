@@ -27,8 +27,27 @@ achieve acceptable accuracy.
 ## Debugging accuracy failures
 
 If the output comparison fails, the next step is generally to isolate the
-problematic layer(s) in the model contributing to the accuracy failure. See
-[How to Debug Accuracy](../how-to/debug_accuracy.md) for techniques on how to do this.
+problematic layer(s) in the model contributing to the accuracy failure.
+
+### NaN or Inf Values in FP16
+
+If you're seeing NaN (Not a Number) or Inf (Infinity) values when using FP16 precision,
+this is a specific type of accuracy failure that requires special handling. The standard
+approach of using `--trt-outputs mark all` may fail with Myelin optimizer errors.
+
+For detailed guidance on debugging FP16 NaN issues, including:
+- Alternative debugging strategies when `--trt-outputs mark all` fails
+- Binary search with selective output marking
+- Using model reduction to isolate problematic layers
+- Applying precision constraints to fix NaN issues
+
+See the comprehensive guide: [Debugging FP16 NaN Issues](./debug_fp16_nan_issues.md)
+
+### General Accuracy Issues
+
+For general accuracy issues (not NaN/Inf related), see
+[How to Debug Accuracy](./debug_accuracy.md) for techniques on how to isolate
+problematic layers.
 
 ## Overriding precision constraints
 
