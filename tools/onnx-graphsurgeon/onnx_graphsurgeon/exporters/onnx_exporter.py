@@ -22,6 +22,12 @@ import numpy as np
 import onnx
 import onnx.numpy_helper
 
+try:
+    import ml_dtypes
+    HAS_ML_DTYPES = True
+except ImportError:
+    HAS_ML_DTYPES = False
+
 from onnx_graphsurgeon.exporters.base_exporter import BaseExporter
 from onnx_graphsurgeon.ir.function import Function
 from onnx_graphsurgeon.ir.graph import Graph
@@ -129,16 +135,35 @@ class NumpyArrayConverter(object):
         return self.func(arr)
 
 
-_NUMPY_ARRAY_CONVERTERS = {
-    onnx.TensorProto.BFLOAT16: NumpyArrayConverter(
-        np.uint16, onnx.helper.float32_to_bfloat16
-    ),
-    # FP8 in TensorRT supports negative zeros, no infinities
-    # See https://onnx.ai/onnx/technical/float8.html#papers
-    onnx.TensorProto.FLOAT8E4M3FN: NumpyArrayConverter(
-        np.uint8, lambda x: onnx.helper.float32_to_float8e4m3(x, fn=True, uz=False)
-    ),
-}
+def _get_numpy_array_converters():
+    """Get numpy array converters for special dtypes.
+    
+    Uses ml_dtypes for conversions if available (ONNX >= 1.20.0),
+    otherwise falls back to deprecated onnx.helper functions for backward compatibility.
+    """
+    converters = {}
+    
+    if HAS_ML_DTYPES:
+        # Use ml_dtypes for conversions (ONNX 1.20.0+)
+        converters[onnx.TensorProto.BFLOAT16] = lambda arr: arr.astype(ml_dtypes.bfloat16).view(np.uint16)
+        # FP8 in TensorRT supports negative zeros, no infinities
+        # See https://onnx.ai/onnx/technical/float8.html#papers
+        converters[onnx.TensorProto.FLOAT8E4M3FN] = lambda arr: arr.astype(ml_dtypes.float8_e4m3fn).view(np.uint8)
+    else:
+        # Fallback to deprecated onnx.helper functions for backward compatibility
+        if hasattr(onnx.helper, 'float32_to_bfloat16'):
+            converters[onnx.TensorProto.BFLOAT16] = NumpyArrayConverter(
+                np.uint16, onnx.helper.float32_to_bfloat16
+            )
+        if hasattr(onnx.helper, 'float32_to_float8e4m3'):
+            converters[onnx.TensorProto.FLOAT8E4M3FN] = NumpyArrayConverter(
+                np.uint8, lambda x: onnx.helper.float32_to_float8e4m3(x, fn=True, uz=False)
+            )
+    
+    return converters
+
+
+_NUMPY_ARRAY_CONVERTERS = _get_numpy_array_converters()
 
 
 # Converts a gs.Constant to an onnx tensor and convert the values according to gs.Constant.export_dtype
