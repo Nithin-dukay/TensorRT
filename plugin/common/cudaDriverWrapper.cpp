@@ -51,6 +51,9 @@ CUDADriverWrapper::CUDADriverWrapper()
     };
 
     *(void**) (&_cuGetErrorName) = load_sym(handle, "cuGetErrorName");
+    *(void**) (&_cuInit) = load_sym(handle, "cuInit");
+    *(void**) (&_cuCtxGetCurrent) = load_sym(handle, "cuCtxGetCurrent");
+    *(void**) (&_cuDevicePrimaryCtxRetain) = load_sym(handle, "cuDevicePrimaryCtxRetain");
     *(void**) (&_cuFuncSetAttribute) = load_sym(handle, "cuFuncSetAttribute");
     *(void**) (&_cuLinkComplete) = load_sym(handle, "cuLinkComplete");
     *(void**) (&_cuModuleUnload) = load_sym(handle, "cuModuleUnload");
@@ -72,6 +75,21 @@ CUDADriverWrapper::~CUDADriverWrapper()
 CUresult CUDADriverWrapper::cuGetErrorName(CUresult error, char const** pStr) const
 {
     return (*_cuGetErrorName)(error, pStr);
+}
+
+CUresult CUDADriverWrapper::cuInit(uint32_t flags) const
+{
+    return (*_cuInit)(flags);
+}
+
+CUresult CUDADriverWrapper::cuCtxGetCurrent(CUcontext* pctx) const
+{
+    return (*_cuCtxGetCurrent)(pctx);
+}
+
+CUresult CUDADriverWrapper::cuDevicePrimaryCtxRetain(CUcontext* pctx, CUdevice dev) const
+{
+    return (*_cuDevicePrimaryCtxRetain)(pctx, dev);
 }
 
 CUresult CUDADriverWrapper::cuFuncSetAttribute(CUfunction hfunc, CUfunction_attribute attrib, int32_t value) const

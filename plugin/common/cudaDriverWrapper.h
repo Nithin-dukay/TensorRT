@@ -42,6 +42,12 @@ public:
 
     CUresult cuGetErrorName(CUresult error, char const** pStr) const;
 
+    CUresult cuInit(uint32_t flags) const;
+
+    CUresult cuCtxGetCurrent(CUcontext* pctx) const;
+
+    CUresult cuDevicePrimaryCtxRetain(CUcontext* pctx, CUdevice dev) const;
+
     CUresult cuFuncSetAttribute(CUfunction hfunc, CUfunction_attribute attrib, int32_t value) const;
 
     CUresult cuLinkComplete(CUlinkState state, void** cubinOut, size_t* sizeOut) const;
@@ -73,6 +79,9 @@ public:
 private:
     void* handle;
     CUresult (*_cuGetErrorName)(CUresult, char const**);
+    CUresult (*_cuInit)(uint32_t);
+    CUresult (*_cuCtxGetCurrent)(CUcontext*);
+    CUresult (*_cuDevicePrimaryCtxRetain)(CUcontext*, CUdevice);
     CUresult (*_cuFuncSetAttribute)(CUfunction, CUfunction_attribute, int32_t);
     CUresult (*_cuLinkComplete)(CUlinkState, void**, size_t*);
     CUresult (*_cuModuleUnload)(CUmodule);

@@ -62,6 +62,38 @@ public:
 
     void loadXMMAKernels(uint32_t smVersion)
     {
+        // Initialize CUDA Driver API and ensure context exists
+        // This is critical to prevent "illegal address" errors in cuModuleLoadData
+        static std::once_flag initFlag;
+        std::call_once(initFlag, [this]() {
+            // Initialize CUDA Driver API
+            CUresult initResult = mDriver.cuInit(0);
+            if (initResult != CUDA_SUCCESS)
+            {
+                const char* errStr = nullptr;
+                mDriver.cuGetErrorName(initResult, &errStr);
+                PLUGIN_ASSERT(false && "Failed to initialize CUDA Driver API");
+            }
+
+            // Check if a context exists, if not create one
+            CUcontext currentCtx = nullptr;
+            CUresult ctxResult = mDriver.cuCtxGetCurrent(&currentCtx);
+            if (ctxResult == CUDA_SUCCESS && currentCtx == nullptr)
+            {
+                // No context exists, retain the primary context for the current device
+                int32_t deviceID{0};
+                cudaGetDevice(&deviceID);
+                CUcontext primaryCtx = nullptr;
+                CUresult retainResult = mDriver.cuDevicePrimaryCtxRetain(&primaryCtx, deviceID);
+                if (retainResult != CUDA_SUCCESS)
+                {
+                    const char* errStr = nullptr;
+                    mDriver.cuGetErrorName(retainResult, &errStr);
+                    PLUGIN_ASSERT(false && "Failed to retain primary CUDA context");
+                }
+            }
+        });
+
         for (uint32_t i = 0; i < mKernelMetaCount; ++i)
         {
             const auto& kernelMeta = mKernelMeta[i];
