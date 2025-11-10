@@ -1,0 +1,21 @@
+# Build artifacts
+*.o
+*.so
+*.a
+test
+test_with_workaround
+test_dlopen_scenarios
+
+# Editor files
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# Core dumps
+core
+core.*
+
+# Temporary files
+*.tmp

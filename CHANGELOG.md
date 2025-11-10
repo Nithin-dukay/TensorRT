@@ -1,5 +1,12 @@
 # TensorRT OSS Release Changelog
 
+## Unreleased
+- Test changes
+  - Added test reproducer for GitHub Issue #4617: crash when TensorRT 10.1x is used from a dynamic library loaded with `dlopen()`
+  - Added comprehensive unit tests for dlopen/dlclose scenarios with TensorRT
+  - Added documentation and workarounds for the dlopen crash issue
+  - Test location: `tests/issue_4617_dlopen_crash/`
+
 ## 10.13.3 GA - 2025-9-8
 - Added support for TensorRT API Capture and Replay feature, see the [developer guide](https://docs.nvidia.com/deeplearning/tensorrt/latest/inference-library/advanced.html) for more information.
 - Demo changes
