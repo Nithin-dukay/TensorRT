@@ -1,11 +1,20 @@
 ---
 name: Report a TensorRT issue
 about: The more information you share, the more feedback we can provide.
-title: 'XXX failure of TensorRT X.Y when running XXX on GPU XXX'
+title: '[Brief description] failure with TensorRT [version] on [GPU model]'
 labels: ''
 assignees: ''
 
 ---
+
+<!-- 
+  Please replace the placeholders in the title above with specific information:
+  - [Brief description]: e.g., "ONNX parser", "Plugin compilation", "Inference error"
+  - [version]: e.g., "10.13.3.9", "10.0.1"
+  - [GPU model]: e.g., "A100", "RTX 4090", "V100"
+  
+  Example: "ONNX parser failure with TensorRT 10.13.3.9 on A100"
+-->
 
 ## Description
 
