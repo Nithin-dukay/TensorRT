@@ -69,6 +69,10 @@ process. Hence, we need to determine if we still observe the accuracy issue when
 Refer to [this example](../examples/cli/run/01_comparing_frameworks/README.md#comparing-per-layer-outputs-between-onnx-runtime-and-tensorrt) for details on how to compare
 per-layer outputs before proceeding.
 
+**Note:** If you're debugging FP16 NaN/Inf issues and encounter Myelin optimizer errors when using 
+`--trt-outputs mark all`, see the [Debugging FP16 NaN Issues](./debug_fp16_nan_issues.md) guide for 
+alternative approaches using `debug precision` and selective output marking.
+
 Were you able to reproduce the accuracy failure when comparing layer-wise outputs?
 
 - Yes, the failure reprodces even if I mark other outputs in the network.

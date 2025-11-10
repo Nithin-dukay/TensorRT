@@ -30,6 +30,18 @@ If the output comparison fails, the next step is generally to isolate the
 problematic layer(s) in the model contributing to the accuracy failure. See
 [How to Debug Accuracy](../how-to/debug_accuracy.md) for techniques on how to do this.
 
+### Debugging NaN/Inf Issues in FP16
+
+If you encounter NaN (Not a Number) or Inf (Infinity) values when running with FP16, 
+especially when `--trt-outputs mark all` fails with Myelin optimizer errors, see the 
+[Debugging FP16 NaN Issues](./debug_fp16_nan_issues.md) guide. This guide provides 
+specific approaches for:
+
+- Using `debug precision` to automatically identify layers that need FP32
+- Using `debug reduce` to create minimal failing test cases
+- Selective output marking to avoid Myelin errors
+- Distinguishing between TensorRT issues and fundamental FP16 limitations
+
 ## Overriding precision constraints
 
 Once you've identified the problematic layer(s), the next step is to override
