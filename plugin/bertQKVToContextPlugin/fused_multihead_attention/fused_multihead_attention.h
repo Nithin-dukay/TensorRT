@@ -62,6 +62,26 @@ public:
 
     void loadXMMAKernels(uint32_t smVersion)
     {
+        // Initialize CUDA Driver API and ensure context is valid
+        static bool sCudaInitialized = false;
+        if (!sCudaInitialized)
+        {
+            cuErrCheck(mDriver.cuInit(0), mDriver);
+            sCudaInitialized = true;
+        }
+
+        // Ensure a valid CUDA context exists for the current device
+        CUcontext currentCtx = nullptr;
+        CUresult ctxResult = mDriver.cuCtxGetCurrent(&currentCtx);
+        if (ctxResult == CUDA_SUCCESS && currentCtx == nullptr)
+        {
+            // No context exists, create primary context for current device
+            int32_t deviceID{0};
+            cudaGetDevice(&deviceID);
+            CUcontext primaryCtx = nullptr;
+            cuErrCheck(mDriver.cuDevicePrimaryCtxRetain(&primaryCtx, deviceID), mDriver);
+        }
+
         for (uint32_t i = 0; i < mKernelMetaCount; ++i)
         {
             const auto& kernelMeta = mKernelMeta[i];
