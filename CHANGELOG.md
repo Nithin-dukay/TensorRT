@@ -4,6 +4,8 @@
 - Added support for TensorRT API Capture and Replay feature, see the [developer guide](https://docs.nvidia.com/deeplearning/tensorrt/latest/inference-library/advanced.html) for more information.
 - Demo changes
   - Added support for Flux Kontext pipeline.
+- Bug fixes
+  - Fixed issue #4614: Updated Python package dependency from deprecated `nvidia-cuda-runtime-cu##` to unified `nvidia-cuda-runtime` package to resolve pip installation failures.
 
 
 ## 10.13.2 GA - 2025-8-18
