@@ -21,6 +21,7 @@ TensorRT Engine Exploration API - Layer
 
 
 from .activations import *
+from .layer_analysis import enhance_layer_tooltip
 from typing import Dict, List
 import numpy as np
 
@@ -82,6 +83,13 @@ class Layer:
 
     def tooltip(self):
         tip = ""
+        
+        # Add enhanced semantic information at the top
+        enhanced_info = enhance_layer_tooltip(self.raw_dict)
+        if enhanced_info:
+            tip += enhanced_info + "\\n\\n"
+        
+        # Add standard layer information
         for key, value in sorted(self.raw_dict.items()):
             if key not in ['InputRegions', 'OutputRegions', 'Inputs', 'Outputs',
                     'ParameterType', 'LayerName']:
