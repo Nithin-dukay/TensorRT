@@ -24,6 +24,40 @@ Does using real input data improve the accuracy?
 
 - No, I still see accuracy issues even with real input data.
 
+    Go To: [Are You Using Reduced Precision?](#are-you-using-reduced-precision)
+
+
+## Are You Using Reduced Precision?
+
+Are you running TensorRT with reduced precision (FP16, TF32, or INT8)?
+
+- Yes, I'm using `--fp16`, `--tf32`, or `--int8`.
+
+    Go To: [Is It A NaN Issue?](#is-it-a-nan-issue)
+
+- No, I'm using default FP32 precision.
+
+    Go To: [Intermittent Or Not?](#intermittent-or-not)
+
+
+## Is It A NaN Issue?
+
+When using reduced precision (especially FP16), NaN (Not a Number) values can appear due to numerical overflow,
+underflow, or invalid operations. Use the `--validate` flag to check for NaN/Inf values:
+
+```bash
+polygraphy run model.onnx --trt --fp16 --validate --fail-fast -v
+```
+
+Do you see NaN or Inf values in the outputs?
+
+- Yes, I see NaN or Inf values in the outputs.
+
+    For FP16 NaN issues, see the comprehensive guide: [Debugging FP16 NaN Issues](./debug_fp16_nan_issues.md).
+    This guide covers alternative debugging strategies when `--trt-outputs mark all` fails with Myelin errors.
+
+- No, there are no NaN/Inf values, but accuracy is still poor.
+
     Go To: [Intermittent Or Not?](#intermittent-or-not)
 
 

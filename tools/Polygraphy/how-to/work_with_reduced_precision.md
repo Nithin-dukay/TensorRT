@@ -27,8 +27,28 @@ achieve acceptable accuracy.
 ## Debugging accuracy failures
 
 If the output comparison fails, the next step is generally to isolate the
-problematic layer(s) in the model contributing to the accuracy failure. See
-[How to Debug Accuracy](../how-to/debug_accuracy.md) for techniques on how to do this.
+problematic layer(s) in the model contributing to the accuracy failure.
+
+### NaN/Inf Issues in FP16
+
+If you encounter NaN (Not a Number) or Inf (Infinity) values when using FP16, this is often
+due to numerical overflow, underflow, or invalid operations. FP16 has a much smaller dynamic
+range than FP32 (max value ~65,504 vs ~3.4×10³⁸), making it more susceptible to these issues.
+
+To check for NaN/Inf values, use the `--validate` flag:
+
+```bash
+polygraphy run model.onnx --trt --fp16 --validate --fail-fast -v
+```
+
+For a comprehensive guide on debugging FP16 NaN issues, including what to do when
+`--trt-outputs mark all` fails with Myelin optimizer errors, see:
+[Debugging FP16 NaN Issues](./debug_fp16_nan_issues.md).
+
+### General Accuracy Issues
+
+For general accuracy debugging techniques, see
+[How to Debug Accuracy](./debug_accuracy.md) for techniques on how to isolate problematic layers.
 
 ## Overriding precision constraints
 
