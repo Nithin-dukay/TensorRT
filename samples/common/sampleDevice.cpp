@@ -123,4 +123,74 @@ int32_t getCudaRuntimeVersion()
     return version;
 }
 
+bool checkCudaVersionCompatibility(std::ostream& os)
+{
+    int32_t driverVersion{-1};
+    int32_t runtimeVersion{-1};
+    
+    // Get CUDA driver version
+    cudaError_t driverStatus = cudaDriverGetVersion(&driverVersion);
+    if (driverStatus != cudaSuccess)
+    {
+        os << "Error: Failed to get CUDA driver version: " << cudaGetErrorString(driverStatus) << std::endl;
+        return false;
+    }
+    
+    // Get CUDA runtime version
+    cudaError_t runtimeStatus = cudaRuntimeGetVersion(&runtimeVersion);
+    if (runtimeStatus != cudaSuccess)
+    {
+        os << "Error: Failed to get CUDA runtime version: " << cudaGetErrorString(runtimeStatus) << std::endl;
+        return false;
+    }
+    
+    // Convert version numbers to human-readable format
+    auto formatVersion = [](int32_t version) -> std::string {
+        int32_t major = version / 1000;
+        int32_t minor = (version % 1000) / 10;
+        return std::to_string(major) + "." + std::to_string(minor);
+    };
+    
+    std::string driverVersionStr = formatVersion(driverVersion);
+    std::string runtimeVersionStr = formatVersion(runtimeVersion);
+    
+    os << "CUDA Driver Version: " << driverVersionStr << " (version code: " << driverVersion << ")" << std::endl;
+    os << "CUDA Runtime Version: " << runtimeVersionStr << " (version code: " << runtimeVersion << ")" << std::endl;
+    
+    // Check compatibility
+    // CUDA driver version should be >= runtime version for forward compatibility
+    if (driverVersion < runtimeVersion)
+    {
+        os << std::endl;
+        os << "ERROR: CUDA driver version (" << driverVersionStr << ") is older than CUDA runtime version (" 
+           << runtimeVersionStr << ")!" << std::endl;
+        os << std::endl;
+        os << "This TensorRT build was compiled with CUDA " << runtimeVersionStr 
+           << " runtime, but your system has CUDA " << driverVersionStr << " driver installed." << std::endl;
+        os << std::endl;
+        os << "To fix this issue, you have two options:" << std::endl;
+        os << "  1. Update your NVIDIA driver to version supporting CUDA " << runtimeVersionStr << " or later" << std::endl;
+        os << "     Visit: https://www.nvidia.com/Download/index.aspx" << std::endl;
+        os << "  2. Rebuild TensorRT with CUDA " << driverVersionStr << " or an earlier version" << std::endl;
+        os << "     See: https://github.com/NVIDIA/TensorRT#build" << std::endl;
+        os << std::endl;
+        return false;
+    }
+    
+    // Warn if there's a significant version mismatch (driver much newer than runtime)
+    // This can sometimes cause issues with newer driver features
+    int32_t versionDiff = driverVersion - runtimeVersion;
+    if (versionDiff > 1000) // More than 1 major version difference
+    {
+        os << std::endl;
+        os << "WARNING: CUDA driver version (" << driverVersionStr << ") is significantly newer than " 
+           << "CUDA runtime version (" << runtimeVersionStr << ")." << std::endl;
+        os << "While this should work due to forward compatibility, you may experience issues." << std::endl;
+        os << "Consider rebuilding TensorRT with CUDA " << driverVersionStr << " for optimal compatibility." << std::endl;
+        os << std::endl;
+    }
+    
+    return true;
+}
+
 } // namespace sample

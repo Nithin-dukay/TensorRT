@@ -585,6 +585,11 @@ int32_t getCudaDriverVersion();
 //! Get the CUDA version of the current CUDA runtime.
 int32_t getCudaRuntimeVersion();
 
+//! Check CUDA driver and runtime version compatibility.
+//! Returns true if compatible, false otherwise.
+//! Outputs detailed diagnostic information to the provided stream.
+bool checkCudaVersionCompatibility(std::ostream& os);
+
 
 } // namespace sample
 

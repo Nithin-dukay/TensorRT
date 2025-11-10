@@ -254,6 +254,16 @@ int main(int argc, char** argv)
             sample::setReportableSeverity(ILogger::Severity::kVERBOSE);
         }
         std::string const jitInVersion;
+        
+        // Check CUDA version compatibility before initializing CUDA
+        sample::gLogInfo << std::endl;
+        if (!checkCudaVersionCompatibility(sample::gLogInfo))
+        {
+            sample::gLogError << "CUDA version compatibility check failed!" << std::endl;
+            return sample::gLogger.reportFail(sampleTest);
+        }
+        sample::gLogInfo << std::endl;
+        
         setCudaDevice(options.system.device, sample::gLogInfo);
         sample::gLogInfo << std::endl;
         sample::gLogInfo << "TensorRT version: " << NV_TENSORRT_MAJOR << "." << NV_TENSORRT_MINOR << "."
