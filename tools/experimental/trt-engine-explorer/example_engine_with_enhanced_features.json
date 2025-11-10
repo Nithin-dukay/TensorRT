@@ -1,0 +1,192 @@
+{
+  "Layers": [
+    {
+      "Name": "Conv_0",
+      "LayerType": "CaskConvolution",
+      "ParameterType": "Convolution",
+      "TacticName": "ampere_scudnn_winograd_128x128_ldg1_ldg4_relu_tile148t_nt_v1",
+      "Inputs": [
+        {
+          "Name": "input",
+          "Dimensions": [
+            1,
+            3,
+            224,
+            224
+          ],
+          "Format/Datatype": "Row major linear FP32"
+        }
+      ],
+      "Outputs": [
+        {
+          "Name": "conv_output",
+          "Dimensions": [
+            1,
+            64,
+            224,
+            224
+          ],
+          "Format/Datatype": "Row major linear FP32"
+        }
+      ]
+    },
+    {
+      "Name": "Conv_1_Quantized",
+      "LayerType": "CaskConvolution",
+      "ParameterType": "Convolution",
+      "TacticName": "sm80_xmma_fprop_implicit_gemm_interleaved_i8i8_i8i32_f32_nchw_vect_c_32kcrs_vect_c_32_nchw_vect_c_32_tilesize256x128x64",
+      "QuantizationMode": "Implicit INT8",
+      "ImplicitQuantization": true,
+      "Inputs": [
+        {
+          "Name": "conv_output",
+          "Dimensions": [
+            1,
+            64,
+            224,
+            224
+          ],
+          "Format/Datatype": "Row major linear FP16"
+        }
+      ],
+      "Outputs": [
+        {
+          "Name": "quantized_output",
+          "Dimensions": [
+            1,
+            128,
+            224,
+            224
+          ],
+          "Format/Datatype": "Row major Int8 format"
+        }
+      ]
+    },
+    {
+      "Name": "Reformat_QDQ",
+      "LayerType": "Reformat",
+      "ParameterType": "Reformat",
+      "Origin": "QDQ",
+      "TacticValue": "0x0000000000000000",
+      "Inputs": [
+        {
+          "Name": "quantized_output",
+          "Dimensions": [
+            1,
+            128,
+            224,
+            224
+          ],
+          "Format/Datatype": "Row major Int8 format"
+        }
+      ],
+      "Outputs": [
+        {
+          "Name": "dequantized_output",
+          "Dimensions": [
+            1,
+            128,
+            224,
+            224
+          ],
+          "Format/Datatype": "Row major linear FP16"
+        }
+      ]
+    },
+    {
+      "Name": "Myelin_Attention_Flash",
+      "LayerType": "Myelin",
+      "ParameterType": "Myelin",
+      "TacticName": "fused_multi_head_flash_attention_v2_fp16_128_64_kernel_sm80",
+      "Metadata": "Fused attention operation with flash optimization",
+      "Inputs": [
+        {
+          "Name": "query",
+          "Dimensions": [
+            1,
+            12,
+            512,
+            64
+          ],
+          "Format/Datatype": "Row major linear FP16"
+        }
+      ],
+      "Outputs": [
+        {
+          "Name": "attention_output",
+          "Dimensions": [
+            1,
+            12,
+            512,
+            64
+          ],
+          "Format/Datatype": "Row major linear FP16"
+        }
+      ]
+    },
+    {
+      "Name": "Myelin_Attention_Flash_INT8",
+      "LayerType": "Myelin",
+      "ParameterType": "Myelin",
+      "TacticName": "fmha_int8_kernel_sm80_optimized",
+      "QuantizationMode": "Implicit INT8",
+      "ImplicitQuantization": true,
+      "Metadata": "Quantized fused multi-head attention with flash",
+      "Inputs": [
+        {
+          "Name": "query_int8",
+          "Dimensions": [
+            1,
+            12,
+            512,
+            64
+          ],
+          "Format/Datatype": "Row major Int8 format"
+        }
+      ],
+      "Outputs": [
+        {
+          "Name": "attention_output_int8",
+          "Dimensions": [
+            1,
+            12,
+            512,
+            64
+          ],
+          "Format/Datatype": "Row major Int8 format"
+        }
+      ]
+    },
+    {
+      "Name": "Myelin_Fused_Ops",
+      "LayerType": "Myelin",
+      "ParameterType": "Myelin",
+      "TacticName": "myelin_fused_elementwise_kernel",
+      "Metadata": "Fused elementwise operations",
+      "Inputs": [
+        {
+          "Name": "input_a",
+          "Dimensions": [
+            1,
+            768
+          ],
+          "Format/Datatype": "Row major linear FP16"
+        }
+      ],
+      "Outputs": [
+        {
+          "Name": "output_fused",
+          "Dimensions": [
+            1,
+            768
+          ],
+          "Format/Datatype": "Row major linear FP16"
+        }
+      ]
+    }
+  ],
+  "Bindings": [
+    "input",
+    "output_fused"
+  ]
+}

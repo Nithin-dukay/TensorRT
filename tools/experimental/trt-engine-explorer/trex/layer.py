@@ -80,8 +80,108 @@ class Layer:
             self.bias_type = None
             self.bias_size = 0
 
+    def _detect_flash_attention(self):
+        """Detect if this layer uses FlashAttention.
+        
+        FlashAttention can be detected from:
+        - TacticName containing keywords like 'flash', 'fmha', 'flashattention'
+        - Metadata containing attention-related information
+        - LayerType indicating attention operations
+        
+        Returns:
+            bool: True if FlashAttention is detected, False otherwise
+        """
+        # Check TacticName for FlashAttention indicators
+        tactic_name = self.raw_dict.get('TacticName', '').lower()
+        if any(keyword in tactic_name for keyword in ['flash', 'fmha', 'flashattention']):
+            return True
+        
+        # Check Metadata for FlashAttention indicators
+        metadata = self.raw_dict.get('Metadata', '').lower()
+        if any(keyword in metadata for keyword in ['flash', 'fmha', 'flashattention']):
+            return True
+        
+        # Check LayerType for attention-specific types
+        layer_type = self.raw_dict.get('LayerType', '').lower()
+        if 'flashattention' in layer_type:
+            return True
+        
+        return False
+
+    def _get_quantization_info(self):
+        """Extract quantization mode information from the layer.
+        
+        Looks for quantization-related fields in the layer's raw_dict:
+        - QuantizationMode
+        - ImplicitQuantization
+        - Precision differences between inputs and outputs
+        
+        Returns:
+            dict: Dictionary with quantization information, or None if not quantized
+        """
+        quant_info = {}
+        
+        # Check for explicit quantization mode field
+        if 'QuantizationMode' in self.raw_dict:
+            quant_info['mode'] = self.raw_dict['QuantizationMode']
+        
+        # Check for implicit quantization field
+        if 'ImplicitQuantization' in self.raw_dict:
+            quant_info['implicit'] = self.raw_dict['ImplicitQuantization']
+        
+        # Check for QDQ (Quantize-Dequantize) in Origin field
+        if self.raw_dict.get('Origin') == 'QDQ':
+            quant_info['type'] = 'QDQ'
+        
+        # Detect quantization from precision changes
+        if self.inputs and self.outputs:
+            input_precisions = set(inp.precision for inp in self.inputs)
+            output_precisions = set(out.precision for out in self.outputs)
+            
+            # Check if there's a precision change involving INT8/INT4
+            quant_precisions = {'INT8', 'INT4', 'FP8'}
+            if (input_precisions & quant_precisions) or (output_precisions & quant_precisions):
+                if not quant_info.get('mode'):
+                    quant_info['detected_precisions'] = {
+                        'input': list(input_precisions),
+                        'output': list(output_precisions)
+                    }
+        
+        return quant_info if quant_info else None
+
     def tooltip(self):
+        """Generate tooltip text for the layer with enhanced information.
+        
+        The tooltip now includes:
+        - FlashAttention usage indicator (if detected)
+        - Quantization mode information (if present)
+        - All other layer properties
+        """
         tip = ""
+        
+        # Add FlashAttention information at the top if detected
+        uses_flash_attention = self._detect_flash_attention()
+        if uses_flash_attention:
+            tip += "=== ATTENTION INFO ===\\n"
+            tip += "FlashAttention: YES\\n"
+            tip += "=====================\\n"
+        
+        # Add quantization information if present
+        quant_info = self._get_quantization_info()
+        if quant_info:
+            tip += "=== QUANTIZATION INFO ===\\n"
+            if 'mode' in quant_info:
+                tip += f"Mode: {quant_info['mode']}\\n"
+            if 'implicit' in quant_info:
+                tip += f"Implicit: {quant_info['implicit']}\\n"
+            if 'type' in quant_info:
+                tip += f"Type: {quant_info['type']}\\n"
+            if 'detected_precisions' in quant_info:
+                tip += f"Input Precision: {', '.join(quant_info['detected_precisions']['input'])}\\n"
+                tip += f"Output Precision: {', '.join(quant_info['detected_precisions']['output'])}\\n"
+            tip += "=========================\\n"
+        
+        # Add all other layer properties
         for key, value in sorted(self.raw_dict.items()):
             if key not in ['InputRegions', 'OutputRegions', 'Inputs', 'Outputs',
                     'ParameterType', 'LayerName']:
