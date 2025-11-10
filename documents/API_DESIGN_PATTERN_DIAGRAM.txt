@@ -1,0 +1,374 @@
+================================================================================
+TensorRT API Design Pattern: VRuntime Layer Explanation
+================================================================================
+
+ARCHITECTURE OVERVIEW:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+                        User Application Code
+                                 │
+                                 │ #include <NvInferRuntime.h>
+                                 │ IRuntime* rt = createInferRuntime(logger);
+                                 │ rt->setDLACore(0);
+                                 ▼
+        ┌────────────────────────────────────────────────────────┐
+        │         LAYER 1: Public API (IRuntime)                 │
+        │                                                         │
+        │  File: include/NvInferRuntime.h                        │
+        │  Namespace: nvinfer1                                   │
+        │                                                         │
+        │  class IRuntime : public INoCopy {                     │
+        │  public:                                               │
+        │      void setDLACore(int32_t dlaCore) noexcept {       │
+        │          mImpl->setDLACore(dlaCore);  // Delegate      │
+        │      }                                                 │
+        │                                                         │
+        │      int32_t getDLACore() const noexcept {             │
+        │          return mImpl->getDLACore();  // Delegate      │
+        │      }                                                 │
+        │                                                         │
+        │  protected:                                            │
+        │      apiv::VRuntime* mImpl;  // Pointer to abstract   │
+        │  };                                                    │
+        │                                                         │
+        │  Purpose:                                              │
+        │  • User-facing API                                     │
+        │  • Inline methods for zero overhead                    │
+        │  • Delegates all work to mImpl                         │
+        └────────────────────────────────────────────────────────┘
+                                 │
+                                 │ mImpl pointer
+                                 │ (apiv::VRuntime*)
+                                 ▼
+        ┌────────────────────────────────────────────────────────┐
+        │    LAYER 2: Virtual Implementation (VRuntime)          │
+        │                                                         │
+        │  File: include/NvInferImpl.h                           │
+        │  Namespace: nvinfer1::apiv                             │
+        │                                                         │
+        │  class VRuntime : public VRoot {                       │
+        │  public:                                               │
+        │      virtual ~VRuntime() noexcept = default;           │
+        │                                                         │
+        │      // Pure virtual methods - stable v-table          │
+        │      virtual void setDLACore(int32_t) noexcept = 0;    │
+        │      virtual int32_t getDLACore() const noexcept = 0;  │
+        │      virtual ICudaEngine* deserializeCudaEngine(       │
+        │          void const*, std::size_t) noexcept = 0;       │
+        │      // ... more virtual methods                       │
+        │  };                                                    │
+        │                                                         │
+        │  Purpose:                                              │
+        │  • ABI stability contract                              │
+        │  • Crosses shared library boundary                     │
+        │  • Stable v-table layout                               │
+        │  • Abstract interface only                             │
+        └────────────────────────────────────────────────────────┘
+                                 │
+                                 │ inheritance
+                                 │ (implements virtual methods)
+                                 ▼
+        ┌────────────────────────────────────────────────────────┐
+        │   LAYER 3: Concrete Implementation (RuntimeImpl)       │
+        │                                                         │
+        │  File: Internal to TensorRT library (not in headers)   │
+        │  Namespace: nvinfer1::internal (or similar)            │
+        │                                                         │
+        │  class RuntimeImpl : public VRuntime {                 │
+        │  public:                                               │
+        │      void setDLACore(int32_t dlaCore) noexcept         │
+        │          override {                                    │
+        │          mDlaCore = dlaCore;  // Actual work           │
+        │      }                                                 │
+        │                                                         │
+        │      int32_t getDLACore() const noexcept override {    │
+        │          return mDlaCore;                              │
+        │      }                                                 │
+        │                                                         │
+        │  private:                                              │
+        │      int32_t mDlaCore = -1;                            │
+        │      std::vector<Plugin*> mPlugins;                    │
+        │      std::map<std::string, Config> mConfigs;           │
+        │      // Can add/remove/reorder freely!                 │
+        │  };                                                    │
+        │                                                         │
+        │  Purpose:                                              │
+        │  • Actual implementation logic                         │
+        │  • Can change without breaking ABI                     │
+        │  • Uses internal types/libraries                       │
+        │  • Never exposed in public headers                     │
+        └────────────────────────────────────────────────────────┘
+
+
+CALL FLOW DIAGRAM:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+User Code:
+    runtime->setDLACore(0);
+        │
+        │ (1) Call inline method in IRuntime
+        ▼
+    IRuntime::setDLACore(int32_t dlaCore) {
+        mImpl->setDLACore(dlaCore);  // Delegate to VRuntime*
+    }
+        │
+        │ (2) Virtual call through VRuntime interface
+        │     (crosses shared library boundary)
+        ▼
+    VRuntime::setDLACore(int32_t) = 0;  // Pure virtual
+        │
+        │ (3) Virtual dispatch to concrete implementation
+        ▼
+    RuntimeImpl::setDLACore(int32_t dlaCore) override {
+        mDlaCore = dlaCore;  // Actual implementation
+    }
+
+
+MEMORY LAYOUT:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+User's Memory Space:
+┌─────────────────────────────┐
+│ IRuntime object             │
+│ ┌─────────────────────────┐ │
+│ │ mImpl (VRuntime*)       │─┼─┐
+│ └─────────────────────────┘ │ │
+└─────────────────────────────┘ │
+                                │
+                                │ Points across library boundary
+                                │
+Library's Memory Space:         │
+┌───────────────────────────────┼─┐
+│ RuntimeImpl object            │ │
+│ ┌───────────────────────────┐ │ │
+│ │ VRuntime v-table pointer  │◄┘ │
+│ ├───────────────────────────┤   │
+│ │ mDlaCore: int32_t         │   │
+│ ├───────────────────────────┤   │
+│ │ mPlugins: vector<...>     │   │
+│ ├───────────────────────────┤   │
+│ │ mConfigs: map<...>        │   │
+│ └───────────────────────────┘   │
+└─────────────────────────────────┘
+
+Key Point: User code only sees VRuntime*, not RuntimeImpl!
+
+
+ABI STABILITY COMPARISON:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WITHOUT VRuntime (BAD):
+┌─────────────────────────────────────────────────────────────────┐
+│ Version 1.0                                                     │
+│ ┌─────────────────┐         ┌──────────────────────┐           │
+│ │ IRuntime        │         │ RuntimeImpl          │           │
+│ │ ┌─────────────┐ │         │ ┌──────────────────┐ │           │
+│ │ │ mImpl ──────┼─┼────────►│ │ mDlaCore: int32  │ │           │
+│ │ └─────────────┘ │         │ └──────────────────┘ │           │
+│ └─────────────────┘         └──────────────────────┘           │
+│                             Size: 4 bytes                       │
+└─────────────────────────────────────────────────────────────────┘
+                                    │
+                                    │ Library updated
+                                    ▼
+┌─────────────────────────────────────────────────────────────────┐
+│ Version 2.0                                                     │
+│ ┌─────────────────┐         ┌──────────────────────┐           │
+│ │ IRuntime        │         │ RuntimeImpl          │           │
+│ │ ┌─────────────┐ │         │ ┌──────────────────┐ │           │
+│ │ │ mImpl ──────┼─┼────────►│ │ mDlaCore: int32  │ │           │
+│ │ └─────────────┘ │         │ ├──────────────────┤ │           │
+│ └─────────────────┘         │ │ mPlugins: vector │ │ ← NEW!    │
+│                             │ └──────────────────┘ │           │
+│                             └──────────────────────┘           │
+│                             Size: 4 + 24 = 28 bytes            │
+│                             ❌ ABI BROKEN! Memory layout changed│
+└─────────────────────────────────────────────────────────────────┘
+
+Result: User code compiled against v1.0 CRASHES with v2.0 library!
+
+
+WITH VRuntime (GOOD):
+┌─────────────────────────────────────────────────────────────────┐
+│ Version 1.0                                                     │
+│ ┌─────────────┐    ┌──────────────┐    ┌──────────────────┐   │
+│ │ IRuntime    │    │ VRuntime     │    │ RuntimeImpl      │   │
+│ │ ┌─────────┐ │    │ ┌──────────┐ │    │ ┌──────────────┐ │   │
+│ │ │ mImpl ──┼─┼───►│ │ v-table  │ │◄───│ │ mDlaCore     │ │   │
+│ │ └─────────┘ │    │ └──────────┘ │    │ └──────────────┘ │   │
+│ └─────────────┘    └──────────────┘    └──────────────────┘   │
+│                    Stable interface    Size: 4 bytes           │
+└─────────────────────────────────────────────────────────────────┘
+                                    │
+                                    │ Library updated
+                                    ▼
+┌─────────────────────────────────────────────────────────────────┐
+│ Version 2.0                                                     │
+│ ┌─────────────┐    ┌──────────────┐    ┌──────────────────┐   │
+│ │ IRuntime    │    │ VRuntime     │    │ RuntimeImpl      │   │
+│ │ ┌─────────┐ │    │ ┌──────────┐ │    │ ┌──────────────┐ │   │
+│ │ │ mImpl ──┼─┼───►│ │ v-table  │ │◄───│ │ mDlaCore     │ │   │
+│ │ └─────────┘ │    │ └──────────┘ │    │ ├──────────────┤ │   │
+│ └─────────────┘    └──────────────┘    │ │ mPlugins     │ │   │
+│                    Stable interface    │ └──────────────┘ │   │
+│                    (unchanged!)        └──────────────────┘   │
+│                                        Size: 28 bytes          │
+│                                        ✅ ABI STABLE!          │
+└─────────────────────────────────────────────────────────────────┘
+
+Result: User code compiled against v1.0 WORKS with v2.0 library!
+
+
+V-TABLE LAYOUT (Critical for ABI):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+VRuntime v-table (Version 1.0):
+┌─────────────────────────────────────┐
+│ Offset │ Method                     │
+├────────┼────────────────────────────┤
+│   0    │ ~VRuntime()                │
+│   8    │ setDLACore(int32_t)        │
+│  16    │ getDLACore() const         │
+│  24    │ deserializeCudaEngine(...) │
+│  32    │ setGpuAllocator(...)       │
+│  40    │ getLogger() const          │
+└─────────────────────────────────────┘
+
+VRuntime v-table (Version 2.0 - Forward Compatible):
+┌─────────────────────────────────────┐
+│ Offset │ Method                     │
+├────────┼────────────────────────────┤
+│   0    │ ~VRuntime()                │
+│   8    │ setDLACore(int32_t)        │ ← Same offsets!
+│  16    │ getDLACore() const         │ ← Same offsets!
+│  24    │ deserializeCudaEngine(...) │ ← Same offsets!
+│  32    │ setGpuAllocator(...)       │ ← Same offsets!
+│  40    │ getLogger() const          │ ← Same offsets!
+│  48    │ setMaxThreads(int32_t)     │ ← NEW! Added at end
+│  56    │ getMaxThreads() const      │ ← NEW! Added at end
+└─────────────────────────────────────┘
+
+✅ Old code calling methods at offsets 0-40 still works!
+✅ New code can call methods at offsets 48-56!
+
+
+FACTORY PATTERN:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+User Code:
+    IRuntime* runtime = createInferRuntime(logger);
+        │
+        ▼
+    inline IRuntime* createInferRuntime(ILogger& logger) {
+        return static_cast<IRuntime*>(
+            createInferRuntime_INTERNAL(&logger, NV_TENSORRT_VERSION)
+        );
+    }
+        │
+        │ Crosses into library
+        ▼
+    extern "C" void* createInferRuntime_INTERNAL(
+        void* logger, int32_t version) {
+        
+        // Version checking
+        if (version != EXPECTED_VERSION) {
+            // Handle version mismatch
+        }
+        
+        // Create concrete implementation
+        RuntimeImpl* impl = new RuntimeImpl(
+            static_cast<ILogger*>(logger)
+        );
+        
+        // Wrap in public API
+        IRuntime* runtime = new IRuntime();
+        runtime->mImpl = impl;  // VRuntime* = RuntimeImpl*
+        
+        return runtime;
+    }
+
+
+KEY BENEFITS SUMMARY:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+✅ ABI Stability
+   • Binary compatibility across versions
+   • Users don't recompile when upgrading TensorRT
+   • V-table layout is the stable contract
+
+✅ Implementation Hiding
+   • RuntimeImpl never in public headers
+   • Can use any internal types
+   • Can optimize without affecting users
+
+✅ Shared Library Safety
+   • Virtual calls cross boundary safely
+   • No C++ stdlib types cross boundary
+   • Memory management stays in library
+
+✅ Forward Compatibility
+   • New methods added at end of v-table
+   • Old code works with new library
+   • Graceful feature additions
+
+✅ Version Management
+   • Factory can check version compatibility
+   • Different implementations for different versions
+   • Backward compatibility maintained
+
+
+TRADE-OFFS:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Cost:
+    • One extra virtual call (minimal overhead)
+    • More complex architecture
+    • More boilerplate code
+
+Benefit:
+    • Binary compatibility (huge user benefit!)
+    • Implementation flexibility
+    • Professional library design
+    • Reduced user friction
+
+Conclusion: Benefits far outweigh costs for production library!
+
+
+REAL-WORLD ANALOGY:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Think of VRuntime as a "contract" or "interface specification":
+
+Without VRuntime:
+    User → Directly calls RuntimeImpl
+    Problem: If RuntimeImpl changes, user's code breaks!
+    Like: Calling a function by memory address - fragile!
+
+With VRuntime:
+    User → Calls VRuntime interface → RuntimeImpl implements it
+    Solution: RuntimeImpl can change, interface stays stable!
+    Like: Calling a function by name - stable!
+
+VRuntime is the "name" (stable interface)
+RuntimeImpl is the "implementation" (can change)
+
+
+CONCLUSION:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+VRuntime is NOT meaningless - it's ESSENTIAL for:
+
+    1. Maintaining ABI stability across TensorRT versions
+    2. Safe crossing of shared library boundaries
+    3. Hiding implementation details from users
+    4. Managing version compatibility
+    5. Enabling forward/backward compatibility
+
+This is a standard pattern used by professional C++ libraries
+(Qt, Boost, COM, etc.) that need binary compatibility.
+
+The small cost of one extra virtual call is far outweighed by
+the massive benefit of not requiring users to recompile their
+applications every time TensorRT is updated!
+
+================================================================================
