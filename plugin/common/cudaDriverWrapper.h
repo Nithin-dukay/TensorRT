@@ -40,6 +40,12 @@ public:
     CUDADriverWrapper(CUDADriverWrapper const&) = delete;
     CUDADriverWrapper& operator=(CUDADriverWrapper const&) = delete;
 
+    CUresult cuInit(uint32_t flags) const;
+
+    CUresult cuCtxGetCurrent(CUcontext* pctx) const;
+
+    CUresult cuDevicePrimaryCtxRetain(CUcontext* pctx, CUdevice dev) const;
+
     CUresult cuGetErrorName(CUresult error, char const** pStr) const;
 
     CUresult cuFuncSetAttribute(CUfunction hfunc, CUfunction_attribute attrib, int32_t value) const;
@@ -72,6 +78,9 @@ public:
 
 private:
     void* handle;
+    CUresult (*_cuInit)(uint32_t);
+    CUresult (*_cuCtxGetCurrent)(CUcontext*);
+    CUresult (*_cuDevicePrimaryCtxRetain)(CUcontext*, CUdevice);
     CUresult (*_cuGetErrorName)(CUresult, char const**);
     CUresult (*_cuFuncSetAttribute)(CUfunction, CUfunction_attribute, int32_t);
     CUresult (*_cuLinkComplete)(CUlinkState, void**, size_t*);
@@ -98,6 +107,44 @@ inline void cuErrCheck_(CUresult stat, CUDADriverWrapper const& wrap, char const
         wrap.cuGetErrorName(stat, &msg);
         fprintf(stderr, "CUDA Error: %s %s %d\n", msg, file, line);
     }
+}
+
+//! Ensures CUDA Driver API context is initialized before calling Driver API functions.
+//! This function should be called before using cuModuleLoadData or other Driver API functions
+//! to avoid "illegal address" or "context not initialized" errors.
+//!
+//! \param wrap The CUDADriverWrapper instance
+//! \param deviceId The CUDA device ID to use (typically obtained from cudaGetDevice)
+//! \return CUDA_SUCCESS if context is ready, error code otherwise
+inline CUresult ensureCudaContextInitialized(CUDADriverWrapper const& wrap, int32_t deviceId)
+{
+    // Initialize CUDA Driver API
+    CUresult result = wrap.cuInit(0);
+    if (result != CUDA_SUCCESS)
+    {
+        return result;
+    }
+
+    // Check if a context is already current
+    CUcontext currentCtx = nullptr;
+    result = wrap.cuCtxGetCurrent(&currentCtx);
+    if (result != CUDA_SUCCESS)
+    {
+        return result;
+    }
+
+    // If no context is current, retain the primary context for the device
+    if (currentCtx == nullptr)
+    {
+        CUcontext primaryCtx = nullptr;
+        result = wrap.cuDevicePrimaryCtxRetain(&primaryCtx, static_cast<CUdevice>(deviceId));
+        if (result != CUDA_SUCCESS)
+        {
+            return result;
+        }
+    }
+
+    return CUDA_SUCCESS;
 }
 
 //! Return CUDA major version
