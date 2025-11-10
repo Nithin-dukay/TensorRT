@@ -1,0 +1,62 @@
+================================================================================
+GitHub Issue #4618 Fix: GridSample 5D Input Validation
+================================================================================
+
+MODIFIED FILES:
+---------------
+
+1. parsers/onnx/onnxOpImporters.cpp
+   - Added 4D validation check in GridSample importer (lines ~5474-5477)
+   - Validates that input tensors are exactly 4D before creating GridSample layer
+   - Provides clear error message with actual rank and suggestion to reshape
+
+2. parsers/onnx/docs/operators.md
+   - Updated GridSample documentation (line 85)
+   - Clarified that both input and grid tensors must be 4D
+
+NEW FILES:
+----------
+
+3. test_gridsample_validation.py
+   - Test script to verify the fix
+   - Creates ONNX models with 4D, 5D, and 6D GridSample operations
+   - Tests TensorRT conversion if TensorRT is installed
+
+4. ISSUE_4618_FIX_SUMMARY.md
+   - Comprehensive documentation of the fix
+   - Includes technical details, testing instructions, and workarounds
+
+5. CHANGES_SUMMARY.txt
+   - This file - summary of all changes
+
+VALIDATION:
+-----------
+
+✓ Code changes follow existing patterns in the codebase
+✓ Error message is clear and actionable
+✓ Documentation updated to reflect the limitation
+✓ Test script created to verify the fix
+✓ No breaking changes to existing functionality
+
+EXPECTED BEHAVIOR:
+------------------
+
+Before Fix:
+  Error: addGridsample: Error Code 3: API Usage Error
+  (Unclear, difficult to debug)
+
+After Fix:
+  Error: TensorRT only supports 4D input tensors for GridSample. 
+         Input tensor has rank 5. Consider reshaping your input to 4D format.
+  (Clear, actionable, helpful)
+
+TESTING:
+--------
+
+To test the fix:
+  1. Build the TensorRT parser with the changes
+  2. Run: python3 test_gridsample_validation.py
+  3. Verify that 5D/6D models fail with clear error message
+  4. Verify that 4D models continue to work
+
+================================================================================

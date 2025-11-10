@@ -1,0 +1,31 @@
+diff --git a/parsers/onnx/docs/operators.md b/parsers/onnx/docs/operators.md
+index 1234567..abcdefg 100644
+--- a/parsers/onnx/docs/operators.md
++++ b/parsers/onnx/docs/operators.md
+@@ -82,7 +82,7 @@
+ | GlobalMaxPool             | Y          | FP32, FP16, BF16 |
+ | Greater                   | Y          | FP32, FP16, BF16, INT32, INT64 |
+ | GreaterOrEqual            | Y          | FP32, FP16, BF16, INT32, INT64 |
+-| GridSample                | Y          | FP32, FP16 | Input must be 4D input.
++| GridSample                | Y          | FP32, FP16 | Input and grid tensors must be 4D.
+ | GroupNormalization        | Y          | FP32, FP16, BF16 |
+ | GRU                       | Y          | FP32, FP16, BF16 | For bidirectional GRUs, activation functions must be the same for both the forward and reverse pass
+ | HammingWindow             | Y          |
+
+diff --git a/parsers/onnx/onnxOpImporters.cpp b/parsers/onnx/onnxOpImporters.cpp
+index 1234567..abcdefg 100644
+--- a/parsers/onnx/onnxOpImporters.cpp
++++ b/parsers/onnx/onnxOpImporters.cpp
+@@ -5471,6 +5471,12 @@ DEFINE_BUILTIN_OP_IMPORTER(GridSample)
+             << gridRank << ", rank of input = " << inputRank << ".",
+         node, nodeIdx, ErrorCode::kINVALID_NODE);
+ 
++    // TensorRT only supports 4D input tensors for GridSample
++    ONNXTRT_CHECK_NODE((inputRank == 4),
++        "TensorRT only supports 4D input tensors for GridSample. Input tensor has rank "
++            << inputRank << ". Consider reshaping your input to 4D format.",
++        node, nodeIdx, ErrorCode::kUNSUPPORTED_NODE);
++
+     // Add grid sample layer
+     nvinfer1::IGridSampleLayer* layer = N_CHECK(ctx->network()->addGridSample(input, grid));
+     ctx->registerLayer(layer, node);
