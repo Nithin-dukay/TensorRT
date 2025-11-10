@@ -1,0 +1,208 @@
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: trtllm-privatemodel-fp8-optimized
+  namespace: russianblue
+  annotations:
+    # Performance optimization annotations
+    serving.kserve.io/enable-prometheus-scraping: "true"
+    serving.kserve.io/metrics-port: "8002"
+spec:
+  predictor:
+    # Scaling configuration
+    minReplicas: 1
+    maxReplicas: 1
+    
+    # Container configuration
+    containers:
+    - name: kserve-container
+      image: nvcr.io/nvidia/tritonserver:25.08-trtllm-python-py3
+      
+      command: ["/bin/bash", "-c"]
+      args:
+       - |
+        set -e
+        
+        echo "=========================================="
+        echo "Starting Optimized TensorRT-LLM Server"
+        echo "=========================================="
+        
+        # Launch Triton with optimized backend configuration
+        python3 /app/scripts/launch_triton_server.py \
+          --world_size=2 \
+          --model_repo=/mnt/models/models/trtllm/PrivateModel-37B-Instruct-250819/model_repo \
+          --http_port=8080 \
+          --grpc_port=8001 \
+          --metrics_port=8002 \
+          --log-verbose=1 \
+          --log-info=1 \
+          --backend-config=tensorrtllm,max-queue-delay-microseconds=10000 \
+          --backend-config=tensorrtllm,batching-strategy=inflight_fused_batching \
+          --backend-config=tensorrtllm,batch-scheduler-policy=max_utilization \
+          --backend-config=tensorrtllm,enable-kv-cache-reuse=true \
+          --backend-config=tensorrtllm,enable-chunked-context=true &
+        
+        TRITON_PID=$!
+        echo "Triton server started with PID: ${TRITON_PID}"
+        
+        # Wait for Triton to be ready
+        echo "Waiting for Triton server to be ready..."
+        MAX_RETRIES=60
+        RETRY_COUNT=0
+        
+        while [ ${RETRY_COUNT} -lt ${MAX_RETRIES} ]; do
+          if curl -s http://localhost:8000/v2/health/ready > /dev/null 2>&1; then
+            echo "Triton server is ready!"
+            break
+          fi
+          echo "Retry ${RETRY_COUNT}/${MAX_RETRIES}: Triton not ready yet..."
+          sleep 2
+          RETRY_COUNT=$((RETRY_COUNT + 1))
+        done
+        
+        if [ ${RETRY_COUNT} -eq ${MAX_RETRIES} ]; then
+          echo "ERROR: Triton server failed to become ready"
+          exit 1
+        fi
+        
+        # Display server status
+        echo "=========================================="
+        echo "Server Status:"
+        curl -s http://localhost:8000/v2/health/live | jq .
+        echo ""
+        echo "Loaded Models:"
+        curl -s http://localhost:8000/v2/models | jq .
+        echo "=========================================="
+        
+        # Push metrics to Prometheus (optional)
+        echo "Starting metrics push loop..."
+        while true; do
+          if ! kill -0 ${TRITON_PID} 2>/dev/null; then
+            echo "ERROR: Triton server process died"
+            exit 1
+          fi
+          
+          # Push metrics every 5 seconds
+          curl -X POST -H "Content-Type: text/plain" \
+            --data-binary "$(curl -s localhost:8002/metrics)" \
+            http://prometheus-oss-pushgateway.oss.svc.cluster.local:9091/metrics/job/trt/instance/trtllm-privatemodel-fp8-optimized \
+            2>/dev/null || true
+          
+          sleep 5
+        done
+      
+      # Port configuration
+      ports:
+      - name: http
+        containerPort: 8080
+        protocol: TCP
+      - name: grpc
+        containerPort: 8001
+        protocol: TCP
+      - name: metrics
+        containerPort: 8002
+        protocol: TCP
+      
+      # Resource configuration - optimized for H100
+      resources:
+        requests:
+          cpu: "8"
+          memory: 64Gi
+          nvidia.com/gpu: "2"
+        limits:
+          cpu: "48"
+          memory: 256Gi
+          nvidia.com/gpu: "2"
+      
+      # Environment variables for optimal performance
+      env:
+      # NCCL configuration for multi-GPU communication
+      - name: NCCL_LAUNCH_MODE
+        value: "PARALLEL"
+      - name: NCCL_IB_DISABLE
+        value: "0"
+      - name: NCCL_NET_GDR_LEVEL
+        value: "5"
+      - name: NCCL_P2P_LEVEL
+        value: "5"
+      - name: NCCL_SHM_DISABLE
+        value: "0"
+      
+      # CUDA configuration
+      - name: CUDA_VISIBLE_DEVICES
+        value: "0,1"
+      - name: CUDA_DEVICE_MAX_CONNECTIONS
+        value: "1"
+      
+      # TensorRT configuration
+      - name: TRT_PLUGINS_PATH
+        value: "/usr/local/lib/python3.10/dist-packages/tensorrt_llm/libs"
+      
+      # Triton configuration
+      - name: TRITON_SERVER_CPU_ONLY
+        value: "0"
+      - name: TRITON_SERVER_GRPC_KEEPALIVE_TIME_MS
+        value: "7200000"
+      - name: TRITON_SERVER_GRPC_KEEPALIVE_TIMEOUT_MS
+        value: "20000"
+      
+      # Volume mounts
+      volumeMounts:
+      - name: shm
+        mountPath: /dev/shm
+      - name: model-volume
+        mountPath: /mnt/models
+      
+      # Liveness and readiness probes
+      livenessProbe:
+        httpGet:
+          path: /v2/health/live
+          port: 8000
+        initialDelaySeconds: 120
+        periodSeconds: 30
+        timeoutSeconds: 10
+        failureThreshold: 3
+      
+      readinessProbe:
+        httpGet:
+          path: /v2/health/ready
+          port: 8000
+        initialDelaySeconds: 120
+        periodSeconds: 10
+        timeoutSeconds: 10
+        failureThreshold: 3
+    
+    # Volume configuration
+    volumes:
+    - name: shm
+      emptyDir:
+        medium: Memory
+        sizeLimit: 100Gi  # Increased from 50Gi for larger KV cache
+    - name: model-volume
+      persistentVolumeClaim:
+        claimName: llm-volume
+
+---
+# Optional: Service for direct access
+apiVersion: v1
+kind: Service
+metadata:
+  name: trtllm-privatemodel-fp8-optimized-direct
+  namespace: russianblue
+spec:
+  type: ClusterIP
+  selector:
+    serving.kserve.io/inferenceservice: trtllm-privatemodel-fp8-optimized
+  ports:
+  - name: http
+    port: 8080
+    targetPort: 8080
+    protocol: TCP
+  - name: grpc
+    port: 8001
+    targetPort: 8001
+    protocol: TCP
+  - name: metrics
+    port: 8002
+    targetPort: 8002
+    protocol: TCP
