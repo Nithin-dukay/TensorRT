@@ -1,0 +1,234 @@
+================================================================================
+VISUAL EXPLANATION: GitHub Issue #4636
+TransformerDecoderLayer Dynamic Shape Problem
+================================================================================
+
+PROBLEM VISUALIZATION
+================================================================================
+
+Original (Broken) Configuration:
+---------------------------------
+
+minShapes:  img_features: [1, 8, 512]    txt_features: [1, 16, 512]
+                          ↓                              ↓
+optShapes:  img_features: [1, 16, 512]   txt_features: [1, 32, 512]  ← JUMP!
+                          ↓                              ↓
+maxShapes:  img_features: [1, 16, 512]   txt_features: [1, 32, 512]
+
+Problem: The sequence length jumps from 8→16 between min and opt shapes!
+
+
+Internal Multi-Head Attention Reshape:
+---------------------------------------
+
+Input: [batch, seq_len, embed_dim]
+       [1, 8, 512]
+
+Split by num_heads (8):
+       [1, 8, 512] → [1, 8, 8, 64]
+                      ↑  ↑  ↑  ↑
+                      │  │  │  └─ head_dim = embed_dim / num_heads = 64
+                      │  │  └──── num_heads = 8
+                      │  └─────── seq_len = 8
+                      └────────── batch = 1
+
+Volume: 1 × 8 × 512 = 4096 elements
+
+
+When TensorRT tries optShapes with seq_len=16:
+       [1, 16, 512] → [1, 16, 8, 64]
+                       ↑   ↑  ↑  ↑
+                       │   │  │  └─ head_dim = 64
+                       │   │  └──── num_heads = 8
+                       │   └─────── seq_len = 16 (changed!)
+                       └─────────── batch = 1
+
+Volume: 1 × 16 × 512 = 8192 elements
+
+ERROR: TensorRT's shape inference sees:
+  - Input volume at minShapes: 4096
+  - Expected volume at optShapes: 8192
+  - Reshape operation expects: 4096
+  - Result: "reshape would change volume 8192 to 4096" ❌
+
+
+SOLUTION VISUALIZATION
+================================================================================
+
+Fixed Configuration:
+--------------------
+
+minShapes:  img_features: [1, 8, 512]    txt_features: [1, 16, 512]
+                          ↓                              ↓
+optShapes:  img_features: [1, 8, 512]    txt_features: [1, 16, 512]  ← SAME!
+                          ↓                              ↓
+maxShapes:  img_features: [1, 16, 512]   txt_features: [1, 32, 512]
+
+Solution: optShapes matches minShapes, establishing a stable baseline!
+
+
+Shape Inference Flow:
+---------------------
+
+Step 1: TensorRT validates minShapes
+  [1, 8, 512] → [1, 8, 8, 64] ✓ Volume: 4096 → 4096
+
+Step 2: TensorRT validates optShapes (same as min)
+  [1, 8, 512] → [1, 8, 8, 64] ✓ Volume: 4096 → 4096
+
+Step 3: TensorRT validates maxShapes
+  [1, 16, 512] → [1, 16, 8, 64] ✓ Volume: 8192 → 8192
+
+Result: All validations pass! ✓
+
+
+RECOMMENDED APPROACH: FIXED SEQUENCE LENGTHS
+================================================================================
+
+Even Better Configuration:
+--------------------------
+
+Only vary the BATCH dimension, keep sequence lengths FIXED:
+
+minShapes:  img_features: [1, 8, 512]    txt_features: [1, 16, 512]
+                          ↓                              ↓
+optShapes:  img_features: [4, 8, 512]    txt_features: [4, 16, 512]
+                          ↓                              ↓
+maxShapes:  img_features: [16, 8, 512]   txt_features: [16, 16, 512]
+                          ↑                              ↑
+                    Only batch varies!
+
+
+Why This Works Best:
+--------------------
+
+1. Sequence lengths are FIXED (8 and 16)
+   → No reshape volume conflicts
+   → TensorRT can optimize better
+
+2. Batch size is DYNAMIC (1 to 16)
+   → Still flexible for different throughput needs
+   → Can process 1 sample or 16 samples
+
+3. Most reliable and performant
+   → No shape inference issues
+   → Optimal kernel selection
+   → Predictable memory usage
+
+
+MULTI-HEAD ATTENTION INTERNALS
+================================================================================
+
+TransformerDecoderLayer Structure:
+-----------------------------------
+
+Input:
+  query:     [batch, query_seq, embed_dim]  = [1, 8, 512]
+  key/value: [batch, kv_seq, embed_dim]     = [1, 16, 512]
+
+Multi-Head Attention Steps:
+  1. Linear projections (Q, K, V)
+     Q: [1, 8, 512]  → [1, 8, 512]
+     K: [1, 16, 512] → [1, 16, 512]
+     V: [1, 16, 512] → [1, 16, 512]
+
+  2. Reshape for multi-head (num_heads=8)
+     Q: [1, 8, 512]  → [1, 8, 8, 64]   ← RESHAPE HERE
+     K: [1, 16, 512] → [1, 16, 8, 64]  ← RESHAPE HERE
+     V: [1, 16, 512] → [1, 16, 8, 64]  ← RESHAPE HERE
+
+  3. Transpose for attention
+     Q: [1, 8, 8, 64]  → [1, 8, 8, 64]
+     K: [1, 16, 8, 64] → [1, 8, 16, 64]
+     V: [1, 16, 8, 64] → [1, 8, 16, 64]
+
+  4. Attention computation
+     scores = Q @ K^T / sqrt(64)
+     [1, 8, 8, 64] @ [1, 8, 64, 16] = [1, 8, 8, 16]
+
+  5. Apply attention to values
+     output = softmax(scores) @ V
+     [1, 8, 8, 16] @ [1, 8, 16, 64] = [1, 8, 8, 64]
+
+  6. Reshape back
+     [1, 8, 8, 64] → [1, 8, 512]  ← RESHAPE HERE
+
+The reshapes at steps 2 and 6 are where the volume conflicts occur!
+
+
+COMPARISON TABLE
+================================================================================
+
+Approach              | Reliability | Flexibility | Performance | Complexity
+----------------------|-------------|-------------|-------------|------------
+Fixed Sequences       | ⭐⭐⭐⭐⭐    | ⭐⭐         | ⭐⭐⭐⭐⭐    | ⭐
+Dynamic (Corrected)   | ⭐⭐⭐       | ⭐⭐⭐⭐⭐    | ⭐⭐⭐⭐     | ⭐⭐⭐⭐
+Padding Strategy      | ⭐⭐⭐⭐     | ⭐⭐⭐⭐     | ⭐⭐⭐       | ⭐⭐⭐
+
+Legend: ⭐ = Low, ⭐⭐⭐⭐⭐ = High
+
+
+DECISION TREE
+================================================================================
+
+Do you need variable sequence lengths at inference?
+│
+├─ NO → Use Fixed Sequences (Approach 1) ⭐ RECOMMENDED
+│       - Most reliable
+│       - Best performance
+│       - Simplest to implement
+│
+└─ YES → Can you pad to max length?
+         │
+         ├─ YES → Use Padding Strategy (Approach 3)
+         │        - Good reliability
+         │        - Good performance
+         │        - Moderate complexity
+         │
+         └─ NO → Use Dynamic Sequences (Approach 2)
+                  - Requires careful configuration
+                  - May need trial and error
+                  - Use optShapes = minShapes
+
+
+KEY TAKEAWAYS
+================================================================================
+
+1. The error occurs because optShapes changes sequence lengths, causing
+   reshape volume mismatches in multi-head attention.
+
+2. Solution: Make optShapes = minShapes to establish a stable baseline.
+
+3. Better solution: Use fixed sequence lengths, only vary batch size.
+
+4. Best solution: Choose the approach that fits your use case from the
+   decision tree above.
+
+5. Always verify ONNX models before TensorRT conversion.
+
+6. Test incrementally: fixed shapes → dynamic batch → dynamic sequences.
+
+
+EXAMPLE COMMANDS
+================================================================================
+
+# Original (Broken)
+trtexec --onnx=test.onnx \
+    --minShapes=img_features:1x8x512,txt_features:1x16x512 \
+    --optShapes=img_features:1x16x512,txt_features:1x32x512 \  # ❌
+    --maxShapes=img_features:1x16x512,txt_features:1x32x512
+
+# Fixed (Working)
+trtexec --onnx=test.onnx \
+    --minShapes=img_features:1x8x512,txt_features:1x16x512 \
+    --optShapes=img_features:1x8x512,txt_features:1x16x512 \  # ✅
+    --maxShapes=img_features:1x16x512,txt_features:1x32x512 \
+    --verbose --workspace=4096
+
+# Recommended (Best)
+trtexec --onnx=test.onnx \
+    --minShapes=img_features:1x8x512,txt_features:1x16x512 \
+    --optShapes=img_features:4x8x512,txt_features:4x16x512 \  # ⭐
+    --maxShapes=img_features:16x8x512,txt_features:16x16x512
+
+================================================================================
