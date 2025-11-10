@@ -585,6 +585,33 @@ int32_t getCudaDriverVersion();
 //! Get the CUDA version of the current CUDA runtime.
 int32_t getCudaRuntimeVersion();
 
+//! Get the compute capability (SM version) of a device.
+//! \param device The device ID to query.
+//! \return The compute capability as an integer (e.g., 75 for SM 7.5, 86 for SM 8.6).
+int32_t getDeviceComputeCapability(int32_t device);
+
+//! Set the device for engine deserialization and context creation.
+//! This function should be called BEFORE deserializing engines and creating execution contexts
+//! when working with multiple GPUs that have different SM (compute capability) versions.
+//! 
+//! \param device The device ID to set.
+//! \param os Output stream for logging.
+//! \return True if successful, false otherwise.
+//!
+//! Example usage for multi-GPU with different SM versions:
+//! \code
+//!   // For GPU 0 (e.g., RTX 3060, SM 8.6)
+//!   setDeviceForEngine(0, std::cout);
+//!   auto engine0 = runtime0->deserializeCudaEngine(engineData0, size0);
+//!   auto context0 = engine0->createExecutionContext();
+//!
+//!   // For GPU 1 (e.g., RTX 2080 Ti, SM 7.5)
+//!   setDeviceForEngine(1, std::cout);
+//!   auto engine1 = runtime1->deserializeCudaEngine(engineData1, size1);
+//!   auto context1 = engine1->createExecutionContext();
+//! \endcode
+bool setDeviceForEngine(int32_t device, std::ostream& os);
+
 
 } // namespace sample
 

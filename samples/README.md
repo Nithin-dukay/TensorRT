@@ -16,6 +16,7 @@
 | [sampleDynamicReshape](sampleDynamicReshape) | C++ | ONNX | Digit Recognition With Dynamic Shapes In TensorRT |
 | [sampleEditableTimingCache](sampleEditableTimingCache) | C++ | INetwork | Create a deterministic build using editable timing cache |
 | [sampleINT8API](sampleINT8API) | C++ | ONNX | Performing Inference In INT8 Precision |
+| [sampleMultiGPU](sampleMultiGPU) | C++ | All | Multi-GPU Inference with Different SM Versions |
 | [sampleNamedDimensions](sampleNamedDimensions) | C++ | ONNX | Working with named input dimensions |
 | [sampleNonZeroPlugin](sampleNonZeroPlugin) | C++ | INetwork | Adding plugin with data-dependent output shapes |
 | [sampleOnnxMnistCoordConvAC](sampleOnnxMnistCoordConvAC) | C++ | ONNX | Implementing CoordConv with a custom plugin |

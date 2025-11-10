@@ -123,4 +123,44 @@ int32_t getCudaRuntimeVersion()
     return version;
 }
 
+int32_t getDeviceComputeCapability(int32_t device)
+{
+    cudaDeviceProp properties;
+    CHECK(cudaGetDeviceProperties(&properties, device));
+    return properties.major * 10 + properties.minor;
+}
+
+bool setDeviceForEngine(int32_t device, std::ostream& os)
+{
+    // Get the number of visible GPUs.
+    int32_t nbDevices{-1};
+    CHECK(cudaGetDeviceCount(&nbDevices));
+
+    if (nbDevices <= 0)
+    {
+        os << "Cannot find any available devices (GPUs)!" << std::endl;
+        return false;
+    }
+
+    // Exit with error if the requested device ID does not exist.
+    if (device < 0 || device >= nbDevices)
+    {
+        os << "Cannot find device ID " << device << "!" << std::endl;
+        return false;
+    }
+
+    // Set to the corresponding GPU.
+    // CRITICAL: This must be called BEFORE deserializing engines and creating contexts
+    // when working with multiple GPUs that have different SM versions.
+    CHECK(cudaSetDevice(device));
+
+    cudaDeviceProp properties;
+    CHECK(cudaGetDeviceProperties(&properties, device));
+
+    os << "Set device to: " << device << " (" << properties.name << ", SM " 
+       << properties.major << "." << properties.minor << ")" << std::endl;
+
+    return true;
+}
+
 } // namespace sample

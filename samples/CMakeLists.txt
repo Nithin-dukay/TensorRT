@@ -52,6 +52,7 @@ if(${TRT_BUILD_SAMPLES})
         sampleEditableTimingCache
         sampleINT8API
         sampleIOFormats
+        sampleMultiGPU
         sampleNamedDimensions
         sampleOnnxMNIST
         sampleProgressMonitor
@@ -83,6 +84,7 @@ set(OPENSOURCE_SAMPLES_LIST
     sampleEditableTimingCache
     sampleINT8API
     sampleIOFormats
+    sampleMultiGPU
     sampleNamedDimensions
     sampleNonZeroPlugin
     sampleOnnxMNIST
