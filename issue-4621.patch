@@ -1,0 +1,89 @@
+diff --git a/samples/common/sampleDevice.cpp b/samples/common/sampleDevice.cpp
+index 1234567..abcdefg 100644
+--- a/samples/common/sampleDevice.cpp
++++ b/samples/common/sampleDevice.cpp
+@@ -43,10 +43,79 @@ std::string getUuidString(cudaUUID_t uuid)
+     return ss.str();
+ }
+ 
++void checkCudaVersionCompatibility(std::ostream& os)
++{
++    // Check CUDA driver and runtime version compatibility before any CUDA initialization
++    // These calls don't trigger full CUDA initialization and can detect version mismatches early
++    int32_t driverVersion{-1};
++    int32_t runtimeVersion{-1};
++    
++    cudaError_t driverStatus = cudaDriverGetVersion(&driverVersion);
++    cudaError_t runtimeStatus = cudaRuntimeGetVersion(&runtimeVersion);
++    
++    // If we can't get the versions, there's a fundamental CUDA problem
++    if (driverStatus != cudaSuccess)
++    {
++        os << "Error: Failed to get CUDA driver version." << std::endl;
++        os << "CUDA Error: " << cudaGetErrorString(driverStatus) << std::endl;
++        os << std::endl;
++        os << "This usually indicates:" << std::endl;
++        os << "  1. CUDA driver is not properly installed" << std::endl;
++        os << "  2. CUDA driver version is too old for this CUDA runtime" << std::endl;
++        os << "  3. GPU is not accessible or not present" << std::endl;
++        os << std::endl;
++        os << "Please check:" << std::endl;
++        os << "  - NVIDIA driver installation: run 'nvidia-smi' to verify" << std::endl;
++        os << "  - CUDA installation guide: http://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html" << std::endl;
++        exit(EXIT_FAILURE);
++    }
++    
++    if (runtimeStatus != cudaSuccess)
++    {
++        os << "Error: Failed to get CUDA runtime version." << std::endl;
++        os << "CUDA Error: " << cudaGetErrorString(runtimeStatus) << std::endl;
++        exit(EXIT_FAILURE);
++    }
++    
++    // Convert version numbers to readable format (e.g., 12040 -> 12.4)
++    int32_t driverMajor = driverVersion / 1000;
++    int32_t driverMinor = (driverVersion % 1000) / 10;
++    int32_t runtimeMajor = runtimeVersion / 1000;
++    int32_t runtimeMinor = (runtimeVersion % 1000) / 10;
++    
++    // Check if driver version is sufficient for runtime version
++    // Driver version must be >= runtime version
++    if (driverVersion < runtimeVersion)
++    {
++        os << "Error: CUDA driver version is insufficient for CUDA runtime version" << std::endl;
++        os << std::endl;
++        os << "CUDA Driver Version:  " << driverMajor << "." << driverMinor 
++           << " (version " << driverVersion << ")" << std::endl;
++        os << "CUDA Runtime Version: " << runtimeMajor << "." << runtimeMinor 
++           << " (version " << runtimeVersion << ")" << std::endl;
++        os << std::endl;
++        os << "To resolve this issue, you have two options:" << std::endl;
++        os << std::endl;
++        os << "Option 1: Update your NVIDIA driver" << std::endl;
++        os << "  - Install NVIDIA driver version that supports CUDA " << runtimeMajor << "." << runtimeMinor << " or higher" << std::endl;
++        os << "  - Download from: https://www.nvidia.com/Download/index.aspx" << std::endl;
++        os << "  - Or use your distribution's package manager" << std::endl;
++        os << std::endl;
++        os << "Option 2: Rebuild TensorRT with matching CUDA version" << std::endl;
++        os << "  - Rebuild TensorRT with CUDA " << driverMajor << "." << driverMinor << " or lower" << std::endl;
++        os << "  - Use: cmake .. -DCUDA_VERSION=" << driverMajor << "." << driverMinor << " ..." << std::endl;
++        os << std::endl;
++        os << "For more information, see:" << std::endl;
++        os << "  http://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html" << std::endl;
++        exit(EXIT_FAILURE);
++    }
++    
++    // Log version information for debugging
++    os << "CUDA Driver Version:  " << driverMajor << "." << driverMinor << std::endl;
++    os << "CUDA Runtime Version: " << runtimeMajor << "." << runtimeMinor << std::endl;
++}
++
+ void setCudaDevice(int32_t device, std::ostream& os)
+ {
+     os << "=== Device Information ===" << std::endl;
++    
++    // Check CUDA version compatibility before any device operations
++    checkCudaVersionCompatibility(os);
+ 
+     // Get the number of visible GPUs.
+     int32_t nbDevices{-1};
