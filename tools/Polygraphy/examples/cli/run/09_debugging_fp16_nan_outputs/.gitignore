@@ -1,0 +1,11 @@
+# Ignore generated files during debugging
+*.onnx
+*.json
+polygraphy_debug.onnx
+folded.onnx
+reduced.onnx
+final_reduced.onnx
+inputs.json
+outputs.json
+layerwise_golden.json
+layerwise_inputs.json

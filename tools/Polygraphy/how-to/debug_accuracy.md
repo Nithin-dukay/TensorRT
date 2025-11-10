@@ -10,6 +10,24 @@ If you're using an ONNX model, try [sanitizing it](../examples/cli/surgeon/02_fo
 proceeding, as this may solve the problem in some cases.
 
 
+## Are You Seeing NaN Values with FP16?
+
+If you're running with FP16 precision (`--fp16`) and seeing NaN (Not a Number) values in the outputs,
+this is a specific type of accuracy issue that requires special handling. FP16 has a much smaller
+dynamic range than FP32, which can lead to numerical overflow/underflow.
+
+Are you seeing NaN values specifically when using FP16?
+
+- Yes, I'm seeing NaN values with `--fp16`.
+
+    Go To: [Debugging FP16 NaN Issues](./debug_fp16_nan_issues.md) - This guide provides specialized
+    strategies for handling NaN issues in FP16, including how to work around Myelin optimizer errors
+    when using `--trt-outputs mark all`.
+
+- No, I'm not using FP16, or I'm not seeing NaN values.
+
+    Go To: [Does Real Input Data Make A Difference?](#does-real-input-data-make-a-difference)
+
 ## Does Real Input Data Make A Difference?
 
 Some models may be sensitive to input data. For example, real inputs may result in better accuracy
@@ -78,6 +96,13 @@ Were you able to reproduce the accuracy failure when comparing layer-wise output
 - No, marking other outputs causes the accuracy to improve OR I am not able to run the model at all when I mark other outputs.
 
     Go To: [Reducing A Failing Onnx Model](#reducing-a-failing-onnx-model)
+
+- I get a Myelin optimizer error when using `--trt-outputs mark all`.
+
+    This is a known issue where marking all outputs can disable layer fusion and cause optimization errors.
+    Go To: [Reducing A Failing Onnx Model](#reducing-a-failing-onnx-model) to use an alternative approach,
+    or see [Debugging FP16 NaN Issues](./debug_fp16_nan_issues.md#handling-myelin-optimizer-errors) for
+    additional strategies.
 
 
 ## Extracting A Failing Subgraph

@@ -27,8 +27,25 @@ achieve acceptable accuracy.
 ## Debugging accuracy failures
 
 If the output comparison fails, the next step is generally to isolate the
-problematic layer(s) in the model contributing to the accuracy failure. See
-[How to Debug Accuracy](../how-to/debug_accuracy.md) for techniques on how to do this.
+problematic layer(s) in the model contributing to the accuracy failure.
+
+### NaN Issues with FP16
+
+If you're seeing NaN (Not a Number) values specifically when using FP16, this is a
+common issue due to FP16's limited dynamic range. See
+[Debugging FP16 NaN Issues](./debug_fp16_nan_issues.md) for a comprehensive guide
+on handling this specific case, including:
+
+- How to identify which layers produce NaN values
+- Working around Myelin optimizer errors when using `--trt-outputs mark all`
+- Using model reduction to isolate problematic layers
+- Applying precision constraints to fix the issue
+
+### General Accuracy Issues
+
+For other types of accuracy failures, see
+[How to Debug Accuracy](./debug_accuracy.md) for general techniques on how to isolate
+problematic layers.
 
 ## Overriding precision constraints
 
