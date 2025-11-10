@@ -83,7 +83,7 @@ class ONNXClassifierWrapper:
             self.allocate_memory(batch)
 
         # transfer input data to device
-        err = cudart.cudaMemcpyAsync(
+        (err,) = cudart.cudaMemcpyAsync(
             self.d_input, batch.ctypes.data, batch.nbytes, cudart.cudaMemcpyKind.cudaMemcpyHostToDevice, self.stream
         )
         if err != cudart.cudaError_t.cudaSuccess:
@@ -93,7 +93,7 @@ class ONNXClassifierWrapper:
         self.context.execute_async_v3(self.stream)
 
         # transfer predictions back
-        err = cudart.cudaMemcpyAsync(
+        (err,) = cudart.cudaMemcpyAsync(
             self.output.ctypes.data,
             self.d_output,
             self.output.nbytes,
@@ -104,7 +104,7 @@ class ONNXClassifierWrapper:
             raise RuntimeError(f"Failed to copy output from device: {cudart.cudaGetErrorString(err)}")
 
         # synchronize threads
-        err = cudart.cudaStreamSynchronize(self.stream)
+        (err,) = cudart.cudaStreamSynchronize(self.stream)
         if err != cudart.cudaError_t.cudaSuccess:
             raise RuntimeError(f"Failed to synchronize stream: {cudart.cudaGetErrorString(err)}")
 
