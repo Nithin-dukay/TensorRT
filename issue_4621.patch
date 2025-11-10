@@ -1,0 +1,68 @@
+diff --git a/samples/common/sampleDevice.cpp b/samples/common/sampleDevice.cpp
+index 5eedfc1e..164cde0e 100644
+--- a/samples/common/sampleDevice.cpp
++++ b/samples/common/sampleDevice.cpp
+@@ -43,10 +43,63 @@ std::string getUuidString(cudaUUID_t uuid)
+     return ss.str();
+ }
+ 
++// Check CUDA driver and runtime version compatibility before any CUDA API calls
++// that trigger initialization. This prevents cryptic initialization failures.
++static void checkCudaVersionCompatibility(std::ostream& os)
++{
++    // Get the CUDA driver version without triggering full CUDA initialization
++    int32_t driverVersion{0};
++    cudaError_t driverStatus = cudaDriverGetVersion(&driverVersion);
++    
++    if (driverStatus != cudaSuccess)
++    {
++        os << "Error: Failed to query CUDA driver version." << std::endl;
++        os << "CUDA Error: " << cudaGetErrorString(driverStatus) << std::endl;
++        os << "Please ensure NVIDIA drivers are properly installed." << std::endl;
++        os << "Installation guide: http://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html" << std::endl;
++        exit(EXIT_FAILURE);
++    }
++
++    // CUDART_VERSION is the compile-time CUDA runtime version
++    int32_t runtimeVersion = CUDART_VERSION;
++    
++    // Convert versions to human-readable format (e.g., 12040 -> 12.4)
++    auto formatVersion = [](int32_t version) -> std::string {
++        int32_t major = version / 1000;
++        int32_t minor = (version % 1000) / 10;
++        return std::to_string(major) + "." + std::to_string(minor);
++    };
++
++    // CUDA driver must be >= CUDA runtime version
++    // The driver version represents the maximum CUDA version it supports
++    if (driverVersion < runtimeVersion)
++    {
++        os << "Error: CUDA driver version is insufficient for CUDA runtime version." << std::endl;
++        os << std::endl;
++        os << "  CUDA Driver Version:  " << formatVersion(driverVersion) 
++           << " (supports CUDA " << formatVersion(driverVersion) << ")" << std::endl;
++        os << "  CUDA Runtime Version: " << formatVersion(runtimeVersion) 
++           << " (required by this build)" << std::endl;
++        os << std::endl;
++        os << "To resolve this issue, you have two options:" << std::endl;
++        os << "  1. Upgrade your NVIDIA driver to support CUDA " << formatVersion(runtimeVersion) << " or higher" << std::endl;
++        os << "     Download from: https://www.nvidia.com/Download/index.aspx" << std::endl;
++        os << "  2. Rebuild TensorRT with CUDA " << formatVersion(driverVersion) << " or lower to match your driver" << std::endl;
++        os << "     Use: cmake .. -DCUDA_VERSION=" << formatVersion(driverVersion) << " ..." << std::endl;
++        os << std::endl;
++        os << "For more information, see:" << std::endl;
++        os << "  http://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html" << std::endl;
++        exit(EXIT_FAILURE);
++    }
++}
++
+ void setCudaDevice(int32_t device, std::ostream& os)
+ {
+     os << "=== Device Information ===" << std::endl;
+ 
++    // Check CUDA version compatibility before any CUDA calls that trigger initialization
++    checkCudaVersionCompatibility(os);
++
+     // Get the number of visible GPUs.
+     int32_t nbDevices{-1};
+     CHECK(cudaGetDeviceCount(&nbDevices));
