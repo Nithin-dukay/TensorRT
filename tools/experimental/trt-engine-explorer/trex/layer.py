@@ -80,8 +80,156 @@ class Layer:
             self.bias_type = None
             self.bias_size = 0
 
+    def _detect_attention_fusion_type(self):
+        """Detect the type of attention fusion from layer metadata.
+        
+        This method analyzes layer metadata to identify if the layer is using
+        fused attention implementations like FlashAttention or Fused MultiHead Attention.
+        
+        Returns:
+            str or None: Description of the attention fusion type, or None if not detected.
+        """
+        tactic_name = self.raw_dict.get('TacticName', '')
+        tactic_value = str(self.raw_dict.get('TacticValue', ''))
+        layer_type = self.raw_dict.get('LayerType', '')
+        param_type = self.raw_dict.get('ParameterType', '')
+        
+        # Check for fused multihead attention patterns
+        if 'fmha' in tactic_name.lower() or 'fused_multihead_attention' in tactic_name.lower():
+            if '_v2_' in tactic_name.lower():
+                return 'Fused MultiHead Attention v2'
+            return 'Fused MultiHead Attention'
+        
+        # Check for FlashAttention patterns
+        if 'flash' in tactic_name.lower() or 'flash' in layer_type.lower():
+            return 'FlashAttention'
+        
+        # Check for plugin-based attention
+        if 'qkvtocontext' in layer_type.lower() or 'qkvtocontext' in tactic_name.lower():
+            return 'QKV-to-Context Plugin (Fused Attention)'
+        
+        # Check for Myelin attention fusion
+        if 'myelin' in layer_type.lower():
+            # Check if it's attention-related (attention, matmul, or matrix multiply operations)
+            if ('attention' in param_type.lower() or 
+                'matmul' in param_type.lower() or 
+                'matrixmultiply' in param_type.lower() or
+                'attention' in tactic_name.lower()):
+                return 'Myelin Fused Attention'
+        
+        return None
+    
+    def _detect_quantization_mode(self):
+        """Detect quantization mode from layer metadata.
+        
+        This method identifies the precision and quantization mode used by the layer,
+        including implicit quantization patterns.
+        
+        Returns:
+            str or None: Description of the quantization mode, or None if not detected.
+        """
+        tactic_name = self.raw_dict.get('TacticName', '')
+        layer_type = self.raw_dict.get('LayerType', '')
+        
+        # Check for INT8 patterns
+        if 'int8' in tactic_name.lower() or 'int8' in layer_type.lower():
+            # Check for interleaved INT8 (often indicates implicit quantization)
+            if '_il_' in tactic_name.lower() or 'interleaved' in tactic_name.lower():
+                return 'Implicit INT8 (Interleaved)'
+            return 'INT8'
+        
+        # Check for FP8
+        if 'fp8' in tactic_name.lower() or 'fp8' in layer_type.lower():
+            return 'FP8'
+        
+        # Check for FP16
+        if 'fp16' in tactic_name.lower() or 'fp16' in layer_type.lower():
+            return 'FP16'
+        
+        # Check precision from inputs
+        if self.precision:
+            return self.precision
+        
+        return None
+    
+    def _detect_kernel_variant(self):
+        """Detect kernel optimization variant from tactic name.
+        
+        This method identifies specific kernel optimizations like no-loop unrolling,
+        interleaved formats, and Tensor Core usage.
+        
+        Returns:
+            str or None: Comma-separated list of kernel optimizations, or None if not detected.
+        """
+        tactic_name = self.raw_dict.get('TacticName', '')
+        variants = []
+        
+        # Check for no-loop optimization
+        if '_nl' in tactic_name.lower() or 'noloop' in tactic_name.lower():
+            variants.append('No-Loop')
+        
+        # Check for interleaved format
+        if '_il_' in tactic_name.lower() or 'interleaved' in tactic_name.lower():
+            variants.append('Interleaved')
+        
+        # Check for Tensor Core usage
+        if 'xmma' in tactic_name.lower():
+            variants.append('Tensor Core (XMMA)')
+        elif 'hmma' in tactic_name.lower():
+            variants.append('Tensor Core (HMMA)')
+        elif 'imma' in tactic_name.lower():
+            variants.append('Tensor Core (IMMA)')
+        
+        return ', '.join(variants) if variants else None
+    
+    def _format_attention_info(self):
+        """Format attention-specific information for tooltip.
+        
+        This method aggregates all attention-related metadata into a formatted list
+        for display in tooltips.
+        
+        Returns:
+            list: List of formatted strings describing attention fusion details.
+        """
+        info_lines = []
+        
+        # Detect attention fusion type
+        fusion_type = self._detect_attention_fusion_type()
+        if fusion_type:
+            info_lines.append(f"Attention Fusion: {fusion_type}")
+        
+        # Detect quantization mode
+        quant_mode = self._detect_quantization_mode()
+        if quant_mode:
+            info_lines.append(f"Precision/Quantization: {quant_mode}")
+        
+        # Detect kernel variant
+        kernel_variant = self._detect_kernel_variant()
+        if kernel_variant:
+            info_lines.append(f"Kernel Optimizations: {kernel_variant}")
+        
+        return info_lines
+
     def tooltip(self):
+        """Generate tooltip text for the layer.
+        
+        This method creates a formatted tooltip string that includes attention fusion
+        details (if detected) followed by standard layer information.
+        
+        Returns:
+            str: Formatted tooltip text with newlines escaped for display.
+        """
         tip = ""
+        
+        # Add attention-specific information at the top if detected
+        attention_info = self._format_attention_info()
+        if attention_info:
+            tip += "=== Attention/Fusion Details ===\\n"
+            for info_line in attention_info:
+                tip += f"{info_line}\\n"
+            tip += "=== Layer Details ===\\n"
+        
+        # Add standard layer information
         for key, value in sorted(self.raw_dict.items()):
             if key not in ['InputRegions', 'OutputRegions', 'Inputs', 'Outputs',
                     'ParameterType', 'LayerName']:
