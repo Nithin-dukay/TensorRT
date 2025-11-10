@@ -56,11 +56,11 @@ class ONNXClassifierWrapper:
         )  # Need to set both input and output precisions to FP16 to fully enable FP16
 
         # allocate device memory
-        err, self.d_input = cudart.cudaMalloc(batch.nbytes)
+        (err, self.d_input) = cudart.cudaMalloc(batch.nbytes)
         if err != cudart.cudaError_t.cudaSuccess:
             raise RuntimeError(f"Failed to allocate input memory: {cudart.cudaGetErrorString(err)}")
 
-        err, self.d_output = cudart.cudaMalloc(self.output.nbytes)
+        (err, self.d_output) = cudart.cudaMalloc(self.output.nbytes)
         if err != cudart.cudaError_t.cudaSuccess:
             raise RuntimeError(f"Failed to allocate output memory: {cudart.cudaGetErrorString(err)}")
 
@@ -70,7 +70,7 @@ class ONNXClassifierWrapper:
         self.context.set_tensor_address(tensor_names[0], int(self.d_input))
         self.context.set_tensor_address(tensor_names[1], int(self.d_output))
 
-        err, self.stream = cudart.cudaStreamCreate()
+        (err, self.stream) = cudart.cudaStreamCreate()
         if err != cudart.cudaError_t.cudaSuccess:
             raise RuntimeError(f"Failed to create stream: {cudart.cudaGetErrorString(err)}")
 
@@ -83,7 +83,7 @@ class ONNXClassifierWrapper:
             self.allocate_memory(batch)
 
         # transfer input data to device
-        err = cudart.cudaMemcpyAsync(
+        (err,) = cudart.cudaMemcpyAsync(
             self.d_input, batch.ctypes.data, batch.nbytes, cudart.cudaMemcpyKind.cudaMemcpyHostToDevice, self.stream
         )
         if err != cudart.cudaError_t.cudaSuccess:
@@ -93,7 +93,7 @@ class ONNXClassifierWrapper:
         self.context.execute_async_v3(self.stream)
 
         # transfer predictions back
-        err = cudart.cudaMemcpyAsync(
+        (err,) = cudart.cudaMemcpyAsync(
             self.output.ctypes.data,
             self.d_output,
             self.output.nbytes,
@@ -104,7 +104,7 @@ class ONNXClassifierWrapper:
             raise RuntimeError(f"Failed to copy output from device: {cudart.cudaGetErrorString(err)}")
 
         # synchronize threads
-        err = cudart.cudaStreamSynchronize(self.stream)
+        (err,) = cudart.cudaStreamSynchronize(self.stream)
         if err != cudart.cudaError_t.cudaSuccess:
             raise RuntimeError(f"Failed to synchronize stream: {cudart.cudaGetErrorString(err)}")
 
