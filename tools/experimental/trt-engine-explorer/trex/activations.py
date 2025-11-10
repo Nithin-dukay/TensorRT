@@ -139,7 +139,24 @@ class Activation:
         self.size_bytes = np.prod(self.shape) * self.data_size
 
     def tooltip(self):
+        # Display shape and format
         tip = "\\n".join((str(self.shape), self.format,))
+        
+        # Add precision information with emphasis for quantized types
+        if self.precision in ['INT8', 'INT4', 'FP8', 'FP4']:
+            tip += f"\\n🔢 Quantized: {self.precision}"
+        elif self.precision:
+            tip += f"\\nPrecision: {self.precision}"
+        
+        # Add size information
+        if self.size_bytes > 0:
+            size_mb = self.size_bytes / (1024 * 1024)
+            if size_mb >= 1:
+                tip += f"\\nSize: {size_mb:.2f} MB"
+            else:
+                size_kb = self.size_bytes / 1024
+                tip += f"\\nSize: {size_kb:.2f} KB"
+        
         return tip
 
     def __repr__(self):

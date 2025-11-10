@@ -82,9 +82,30 @@ class Layer:
 
     def tooltip(self):
         tip = ""
+        # Priority fields to display first (FlashAttention and Quantization info)
+        priority_fields = ['UsesFlashAttention', 'FlashAttentionEnabled', 'QuantizationMode', 
+                          'ImplicitQuantization', 'AttentionType', 'FusionType']
+        
+        # Display priority fields first with special formatting
+        for key in priority_fields:
+            if key in self.raw_dict:
+                value = self.raw_dict[key]
+                # Add visual emphasis for important fields
+                if key in ['UsesFlashAttention', 'FlashAttentionEnabled']:
+                    tip += f"⚡ {key}: {value}\\n"
+                elif key in ['QuantizationMode', 'ImplicitQuantization']:
+                    tip += f"🔢 {key}: {value}\\n"
+                else:
+                    tip += f"✦ {key}: {value}\\n"
+        
+        # Add separator if priority fields were displayed
+        if tip:
+            tip += "---\\n"
+        
+        # Display remaining fields
         for key, value in sorted(self.raw_dict.items()):
             if key not in ['InputRegions', 'OutputRegions', 'Inputs', 'Outputs',
-                    'ParameterType', 'LayerName']:
+                    'ParameterType', 'LayerName'] and key not in priority_fields:
                 tip += f"{key}:{value}\\n"
         return tip
 

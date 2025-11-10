@@ -1,0 +1,135 @@
+{
+  "Layers": [
+    {
+      "Name": "input_reformat",
+      "LayerType": "Reformat",
+      "Inputs": [
+        {
+          "Name": "query_input",
+          "Location": "Device",
+          "Dimensions": [32, 512, 768],
+          "Format/Datatype": "Row major linear FP32"
+        }
+      ],
+      "Outputs": [
+        {
+          "Name": "query_reformatted",
+          "Location": "Device",
+          "Dimensions": [32, 512, 768],
+          "Format/Datatype": "Channel major FP16 format"
+        }
+      ],
+      "ParameterType": "Reformat",
+      "Origin": "REFORMAT",
+      "TacticValue": "0x0000000000000000"
+    },
+    {
+      "Name": "MultiHeadAttention_0",
+      "LayerType": "Myelin",
+      "Inputs": [
+        {
+          "Name": "query_reformatted",
+          "Location": "Device",
+          "Dimensions": [32, 512, 768],
+          "Format/Datatype": "Channel major FP16 format"
+        },
+        {
+          "Name": "key_input",
+          "Location": "Device",
+          "Dimensions": [32, 512, 768],
+          "Format/Datatype": "Channel major FP16 format"
+        },
+        {
+          "Name": "value_input",
+          "Location": "Device",
+          "Dimensions": [32, 512, 768],
+          "Format/Datatype": "Channel major FP16 format"
+        }
+      ],
+      "Outputs": [
+        {
+          "Name": "attention_output",
+          "Location": "Device",
+          "Dimensions": [32, 512, 768],
+          "Format/Datatype": "Row major linear Int8 format"
+        }
+      ],
+      "ParameterType": "Myelin",
+      "UsesFlashAttention": true,
+      "FlashAttentionEnabled": true,
+      "QuantizationMode": "implicit_int8",
+      "ImplicitQuantization": "INT8",
+      "AttentionType": "fused_multihead_attention",
+      "FusionType": "myelin_fused_attention",
+      "NumHeads": 12,
+      "HeadSize": 64,
+      "TacticName": "myelin_fused_mha_flashattention_int8",
+      "TacticValue": "0xa1b2c3d4e5f60789",
+      "Metadata": "Fused attention with FlashAttention optimization"
+    },
+    {
+      "Name": "LayerNorm_1",
+      "LayerType": "Myelin",
+      "Inputs": [
+        {
+          "Name": "attention_output",
+          "Location": "Device",
+          "Dimensions": [32, 512, 768],
+          "Format/Datatype": "Row major linear Int8 format"
+        }
+      ],
+      "Outputs": [
+        {
+          "Name": "normalized_output",
+          "Location": "Device",
+          "Dimensions": [32, 512, 768],
+          "Format/Datatype": "Channel major FP16 format"
+        }
+      ],
+      "ParameterType": "Myelin",
+      "QuantizationMode": "implicit_int8",
+      "ImplicitQuantization": "INT8",
+      "FusionType": "myelin_layernorm",
+      "Epsilon": 1e-05,
+      "TacticName": "myelin_layernorm_int8",
+      "TacticValue": "0x1234567890abcdef"
+    },
+    {
+      "Name": "Conv_2",
+      "LayerType": "CaskConvolution",
+      "Inputs": [
+        {
+          "Name": "normalized_output",
+          "Location": "Device",
+          "Dimensions": [32, 512, 768],
+          "Format/Datatype": "Channel major FP16 format"
+        }
+      ],
+      "Outputs": [
+        {
+          "Name": "conv_output",
+          "Location": "Device",
+          "Dimensions": [32, 512, 768],
+          "Format/Datatype": "Channel major FP16 format"
+        }
+      ],
+      "ParameterType": "Convolution",
+      "Kernel": [1],
+      "Stride": [1],
+      "Dilation": [1],
+      "OutMaps": 768,
+      "Groups": 1,
+      "Weights": {"Type": "Half", "Count": 589824},
+      "Bias": {"Type": "Half", "Count": 768},
+      "HasBias": 1,
+      "TacticName": "ampere_h1688cudnn_128x128_ldg8_relu_exp_medium_nhwc_tn_v1",
+      "TacticValue": "0xfedcba9876543210"
+    }
+  ],
+  "Bindings": [
+    "query_input",
+    "key_input",
+    "value_input",
+    "conv_output"
+  ]
+}

@@ -32,6 +32,23 @@ Starting with TensorRT 8.2, engine-plan graph and profiling data can be exported
 `trex` has only been tested on 22.04 with Python 3.10.12.<br>
 `trex` does not require a GPU, but generating the input JSON file(s) does require a GPU.
 
+## FlashAttention and Quantization Visualization
+`trex` now provides enhanced tooltip information for layers using FlashAttention and quantization:
+
+* **FlashAttention Detection**: Layers using FlashAttention are highlighted with a ⚡ indicator in tooltips
+* **Quantization Mode Display**: Quantization information (including implicit quantization) is shown with a 🔢 indicator
+* **Priority Field Display**: Important fields like `UsesFlashAttention`, `FlashAttentionEnabled`, `QuantizationMode`, and `ImplicitQuantization` are displayed prominently at the top of tooltips
+* **Activation Quantization**: Activation tensors show quantization format and precision information
+
+### Supported Fields
+When present in the engine graph JSON, the following fields are highlighted in tooltips:
+- `UsesFlashAttention` / `FlashAttentionEnabled`: Indicates if a layer uses FlashAttention optimization
+- `QuantizationMode` / `ImplicitQuantization`: Shows the quantization mode (e.g., `implicit_int8`)
+- `AttentionType`: Type of attention operation (e.g., `fused_multihead_attention`)
+- `FusionType`: Type of fusion applied (e.g., `myelin_fused_attention`)
+
+These fields are typically present in Myelin-fused attention layers when the TensorRT engine is built with appropriate optimization flags.
+
 <details><summary><h1>Installation</h1></summary>
 
 
