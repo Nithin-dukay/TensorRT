@@ -62,6 +62,27 @@ public:
 
     void loadXMMAKernels(uint32_t smVersion)
     {
+        // Initialize CUDA Driver API and ensure context is available
+        // This must be done before calling cuModuleLoadData to avoid illegal address errors
+        static std::once_flag sInitFlag;
+        std::call_once(sInitFlag, [this]() {
+            // Initialize CUDA Driver API
+            cuErrCheck(mDriver.cuInit(0), mDriver);
+            
+            // Check if a context already exists
+            CUcontext currentCtx{nullptr};
+            cuErrCheck(mDriver.cuCtxGetCurrent(&currentCtx), mDriver);
+            
+            // If no context exists, retain the primary context for the current device
+            if (currentCtx == nullptr)
+            {
+                int32_t deviceID{0};
+                cudaGetDevice(&deviceID);
+                CUcontext primaryCtx{nullptr};
+                cuErrCheck(mDriver.cuDevicePrimaryCtxRetain(&primaryCtx, deviceID), mDriver);
+            }
+        });
+
         for (uint32_t i = 0; i < mKernelMetaCount; ++i)
         {
             const auto& kernelMeta = mKernelMeta[i];
