@@ -15,6 +15,7 @@
 # limitations under the License.
 #
 
+import json
 import math
 
 from polygraphy import mod
@@ -35,6 +36,7 @@ class BaseMarker:
         self.good = (
             max_layers + 1
         )  # Pretend marking all the layers gives us good accuracy.
+        self.layer_info = []  # Store layer information for final output
 
     def select_layers(self):
         if self.direction == "forward":
@@ -48,17 +50,81 @@ class BaseMarker:
             )
             return range(self.max_layers - self.num_layers_to_mark, self.max_layers)
 
-    def success_message(self):
+    def set_layer_info(self, layer_info):
+        """Store layer information for final output."""
+        self.layer_info = layer_info
+
+    def success_message(self, precision_name="float32", output_file=None):
         which_layers = "first" if self.direction == "forward" else "last"
         G_LOGGER.finish(
             f"To achieve acceptable accuracy, try running the {which_layers} {self.good} layer(s) in higher precision"
         )
+        
+        # Display detailed layer information
+        if self.good <= self.max_layers and self.layer_info:
+            indices = list(self.select_layers() if self.good == self.num_layers_to_mark else 
+                          (range(0, self.good) if self.direction == "forward" else 
+                           range(self.max_layers - self.good, self.max_layers)))
+            
+            G_LOGGER.info(f"\n{'='*80}")
+            G_LOGGER.info("Layers to run in higher precision:")
+            G_LOGGER.info(f"{'='*80}")
+            G_LOGGER.info(f"{'Index':<8} | {'Layer Name':<40} | {'Layer Type':<20}")
+            G_LOGGER.info(f"{'-'*8}-+-{'-'*40}-+-{'-'*20}")
+            
+            layers_to_mark = []
+            for idx in indices:
+                if idx < len(self.layer_info):
+                    info = self.layer_info[idx]
+                    layer_name = info.get('name', 'N/A')
+                    layer_type = info.get('type', 'N/A')
+                    G_LOGGER.info(f"{idx:<8} | {layer_name:<40} | {layer_type:<20}")
+                    layers_to_mark.append({
+                        'index': idx,
+                        'name': layer_name,
+                        'type': layer_type,
+                        'inputs': info.get('inputs', []),
+                        'outputs': info.get('outputs', [])
+                    })
+            
+            G_LOGGER.info(f"{'='*80}\n")
+            
+            # Generate layer-precisions configuration
+            layer_precisions = {info['name']: precision_name for info in layers_to_mark if info['name'] != 'N/A'}
+            
+            if output_file:
+                output_data = {
+                    'layer_precisions': layer_precisions,
+                    'layers_detail': layers_to_mark,
+                    'summary': {
+                        'total_layers': self.max_layers,
+                        'layers_to_mark': self.good,
+                        'direction': self.direction,
+                        'precision': precision_name
+                    }
+                }
+                try:
+                    with open(output_file, 'w') as f:
+                        json.dump(output_data, f, indent=2)
+                    G_LOGGER.info(f"Layer information saved to: {output_file}")
+                except Exception as e:
+                    G_LOGGER.warning(f"Failed to save layer information to file: {e}")
+            
+            # Show usage instructions
+            G_LOGGER.info("\nTo use these layers with --layer-precisions, you can:")
+            G_LOGGER.info("1. Use the generated JSON file (if --output-layer-info was specified)")
+            G_LOGGER.info("2. Manually specify layer precisions using layer names:")
+            G_LOGGER.info(f"   --layer-precisions {' '.join([f'{name}:{precision_name}' for name in list(layer_precisions.keys())[:3]])} ...")
+            G_LOGGER.info("\nNote: Layer names in TensorRT correspond to ONNX node names.")
+            G_LOGGER.info("      You can inspect your ONNX model with: polygraphy inspect model <model.onnx> --show layers")
 
 
 class BisectMarker(BaseMarker):
     def __init__(self, max_layers, direction) -> None:
         super().__init__(max_layers, direction, max_layers)
         self.bad = 0
+        self.precision_name = "float32"
+        self.output_file = None
 
     def step(self, success):
         if success:
@@ -84,7 +150,7 @@ class BisectMarker(BaseMarker):
                     "Could not find a configuration that satisfied accuracy requirements."
                 )
             else:
-                self.success_message()
+                self.success_message(self.precision_name, self.output_file)
             return True
 
         if self.num_layers_to_mark > self.max_layers:
@@ -102,6 +168,8 @@ class BisectMarker(BaseMarker):
 class LinearMarker(BaseMarker):
     def __init__(self, max_layers, direction) -> None:
         super().__init__(max_layers, direction, 0)
+        self.precision_name = "float32"
+        self.output_file = None
 
     def step(self, success):
         if success:
@@ -109,7 +177,7 @@ class LinearMarker(BaseMarker):
         self.num_layers_to_mark += 1
 
         if success:
-            self.success_message()
+            self.success_message(self.precision_name, self.output_file)
             return True
 
         if self.num_layers_to_mark > self.max_layers:
@@ -166,6 +234,13 @@ class Precision(BaseCheckerSubtool):
             choices=["float32", "float16"],
             default="float32",
         )
+        parser.add_argument(
+            "--output-layer-info",
+            help="Path to save detailed layer information as JSON. "
+            "This file can be used to understand which layers need higher precision "
+            "and contains layer names that can be used with --layer-precisions",
+            dest="output_layer_info",
+        )
 
     def setup(self, args, network):
         self.precision = {"float32": trt.float32, "float16": trt.float16}[
@@ -207,6 +282,24 @@ class Precision(BaseCheckerSubtool):
             self.layer_marker = LinearMarker(len(network), args.direction)
         elif args.mode == "bisect":
             self.layer_marker = BisectMarker(len(network), args.direction)
+
+        # Store precision name and output file for the marker
+        self.layer_marker.precision_name = args.precision
+        self.layer_marker.output_file = args.output_layer_info
+
+        # Collect layer information for final output
+        layer_info = []
+        for index, layer in enumerate(network):
+            input_names, _ = trt_util.get_layer_input_names_meta(layer)
+            output_names, _ = trt_util.get_layer_output_names_meta(layer)
+            layer_info.append({
+                'index': index,
+                'name': layer.name,
+                'type': str(layer.type).replace('LayerType.', ''),
+                'inputs': input_names,
+                'outputs': output_names
+            })
+        self.layer_marker.set_layer_info(layer_info)
 
         self.original_precisions = {}
         for index, layer in enumerate(network):
