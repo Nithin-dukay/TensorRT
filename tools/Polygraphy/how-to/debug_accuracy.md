@@ -24,6 +24,24 @@ Does using real input data improve the accuracy?
 
 - No, I still see accuracy issues even with real input data.
 
+    Go To: [Are You Using FP16 and Seeing NaN Values?](#are-you-using-fp16-and-seeing-nan-values)
+
+
+## Are You Using FP16 and Seeing NaN Values?
+
+If you're running with `--fp16` and encountering NaN (Not a Number) values in the outputs,
+this is a special case that requires specific debugging techniques.
+
+Are you seeing NaN values when running with FP16 precision?
+
+- Yes, I see NaN values in FP16 outputs.
+
+    FP16 has a limited dynamic range and can produce NaN values due to numerical overflow/underflow.
+    See the dedicated guide: [Debugging FP16 NaN Issues](./debug_fp16_nan_issues.md) for comprehensive
+    strategies to identify and fix these issues.
+
+- No, I'm not seeing NaN values, or I'm not using FP16.
+
     Go To: [Intermittent Or Not?](#intermittent-or-not)
 
 
