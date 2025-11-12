@@ -1,0 +1,62 @@
+# Whisper Model Configuration
+# Speech-to-Text Multi-Modal Model
+
+model: "openai/whisper-large-v3"
+model_name: "whisper-large-v3"
+revision: null
+trust_remote_code: false
+
+# ONNX Export Settings
+onnx:
+  opset_version: 17
+  dynamic_axes:
+    batch: 0
+    sequence: 1
+  input_names:
+    - "input_features"
+    - "decoder_input_ids"
+  output_names:
+    - "logits"
+
+# TensorRT Build Settings
+tensorrt:
+  precision: "fp16"
+  workspace_size: 4  # GB
+  optimization_profiles:
+    - name: "default"
+      inputs:
+        input_features:
+          shape: [1, 80, 3000]
+          dynamic_axes: [0, 2]
+          min_shape: [1, 80, 1500]
+          opt_shape: [1, 80, 3000]
+          max_shape: [8, 80, 6000]
+        decoder_input_ids:
+          shape: [1, 1]
+          dynamic_axes: [0, 1]
+          min_shape: [1, 1]
+          opt_shape: [1, 1]
+          max_shape: [8, 448]
+
+# Triton Server Settings
+triton:
+  enable: true
+  max_batch_size: 16
+  instance_count: 1
+  dynamic_batching: true
+  preferred_batch_sizes: [1, 2, 4, 8, 16]
+  max_queue_delay_microseconds: 100
+
+# Deployment Settings
+deployment:
+  output_dir: "./deployment_output/whisper"
+  cache_dir: "~/.cache/trt-multimodal/whisper"
+  benchmark: true
+  benchmark_iterations: 100
+
+# Model-specific notes
+notes: |
+  Whisper is a robust speech recognition model supporting 99 languages.
+  Recommended hardware: NVIDIA T4, RTX 3090, 4090, A100, or H100.
+  Supports automatic speech recognition and translation.
+  Large-v3 is the most accurate but also the largest variant.

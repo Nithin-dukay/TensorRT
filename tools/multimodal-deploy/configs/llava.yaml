@@ -1,0 +1,68 @@
+# LLaVA Model Configuration
+# Large Language and Vision Assistant
+
+model: "llava-hf/llava-1.5-7b-hf"
+model_name: "llava-1.5-7b"
+revision: null
+trust_remote_code: false
+
+# ONNX Export Settings
+onnx:
+  opset_version: 17
+  dynamic_axes:
+    batch: 0
+    sequence: 1
+  input_names:
+    - "input_ids"
+    - "attention_mask"
+    - "pixel_values"
+  output_names:
+    - "logits"
+
+# TensorRT Build Settings
+tensorrt:
+  precision: "fp16"
+  workspace_size: 4  # GB
+  optimization_profiles:
+    - name: "default"
+      inputs:
+        input_ids:
+          shape: [1, 256]
+          dynamic_axes: [0, 1]
+          min_shape: [1, 64]
+          opt_shape: [1, 256]
+          max_shape: [8, 1024]
+        attention_mask:
+          shape: [1, 256]
+          dynamic_axes: [0, 1]
+          min_shape: [1, 64]
+          opt_shape: [1, 256]
+          max_shape: [8, 1024]
+        pixel_values:
+          shape: [1, 3, 336, 336]
+          dynamic_axes: [0]
+          min_shape: [1, 3, 336, 336]
+          opt_shape: [1, 3, 336, 336]
+          max_shape: [8, 3, 336, 336]
+
+# Triton Server Settings
+triton:
+  enable: true
+  max_batch_size: 8
+  instance_count: 1
+  dynamic_batching: true
+  preferred_batch_sizes: [1, 2, 4, 8]
+  max_queue_delay_microseconds: 100
+
+# Deployment Settings
+deployment:
+  output_dir: "./deployment_output/llava"
+  cache_dir: "~/.cache/trt-multimodal/llava"
+  benchmark: true
+  benchmark_iterations: 100
+
+# Model-specific notes
+notes: |
+  LLaVA combines CLIP vision encoder with Vicuna language model.
+  Recommended hardware: NVIDIA RTX 3090, 4090, A100, or H100.
+  Supports visual question answering and image captioning.

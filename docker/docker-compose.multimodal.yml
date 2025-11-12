@@ -1,0 +1,131 @@
+#
+# SPDX-FileCopyrightText: Copyright (c) 1993-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+version: '3.8'
+
+services:
+  # Model Builder Service - For ONNX→TensorRT conversion
+  model-builder:
+    build:
+      context: ..
+      dockerfile: docker/multimodal-builder.Dockerfile
+      args:
+        CUDA_VERSION: "12.3.1"
+    image: tensorrt-multimodal-builder:latest
+    container_name: trt-model-builder
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      - CUDA_VISIBLE_DEVICES=0
+      - HF_HOME=/workspace/.cache/huggingface
+      - TRANSFORMERS_CACHE=/workspace/.cache/huggingface
+    volumes:
+      - ./models:/models
+      - ./workspace:/workspace
+      - ./onnx:/onnx
+      - ./engines:/engines
+      - ./triton_repo:/triton_repo
+      - ../tools/multimodal-deploy:/opt/multimodal-deploy
+    working_dir: /workspace
+    stdin_open: true
+    tty: true
+    command: /bin/bash
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  # Triton Inference Server - For production deployment
+  triton-server:
+    build:
+      context: ..
+      dockerfile: docker/multimodal-deploy.Dockerfile
+      args:
+        TRITON_VERSION: "24.01"
+        CUDA_VERSION: "12.3.1"
+    image: tensorrt-multimodal-deploy:latest
+    container_name: trt-triton-server
+    runtime: nvidia
+    ports:
+      - "8000:8000"  # HTTP
+      - "8001:8001"  # gRPC
+      - "8002:8002"  # Metrics
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      - CUDA_VISIBLE_DEVICES=0
+    volumes:
+      - ./triton_repo:/models
+      - ./workspace:/workspace
+    working_dir: /workspace
+    command: tritonserver --model-repository=/models --log-verbose=1
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/v2/health/ready"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    depends_on:
+      - model-builder
+
+  # Development Environment - Interactive shell with all tools
+  dev-environment:
+    build:
+      context: ..
+      dockerfile: docker/multimodal-builder.Dockerfile
+    image: tensorrt-multimodal-builder:latest
+    container_name: trt-dev-env
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      - HF_HOME=/workspace/.cache/huggingface
+      - TRANSFORMERS_CACHE=/workspace/.cache/huggingface
+    volumes:
+      - ./models:/models
+      - ./workspace:/workspace
+      - ./onnx:/onnx
+      - ./engines:/engines
+      - ./triton_repo:/triton_repo
+      - ../tools/multimodal-deploy:/opt/multimodal-deploy
+      - ..:/tensorrt-oss
+    working_dir: /workspace
+    stdin_open: true
+    tty: true
+    command: /bin/bash
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+networks:
+  default:
+    name: tensorrt-multimodal-network
