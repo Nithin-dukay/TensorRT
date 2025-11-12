@@ -1,0 +1,82 @@
+# Example Configuration File for TensorRT Multi-Modal Deployment
+# SPDX-FileCopyrightText: Copyright (c) 2024 NVIDIA CORPORATION & AFFILIATES.
+# SPDX-License-Identifier: Apache-2.0
+
+# Model Information
+model_name: bert-base-uncased
+framework: huggingface
+revision: null  # Optional: specific model revision/commit hash
+
+# Conversion Settings (PyTorch/HF → ONNX)
+conversion:
+  # Input shapes for model export
+  input_shapes:
+    input_ids:
+      - 1      # batch_size
+      - 128    # sequence_length
+    attention_mask:
+      - 1
+      - 128
+  
+  # Dynamic axes configuration
+  dynamic_axes:
+    input_ids:
+      0: batch_size
+      1: sequence_length
+    attention_mask:
+      0: batch_size
+      1: sequence_length
+    output:
+      0: batch_size
+      1: sequence_length
+  
+  # ONNX opset version
+  opset_version: 17
+
+# TensorRT Build Settings (ONNX → TensorRT Engine)
+build:
+  # Precision mode: fp32, fp16, or int8
+  precision: fp16
+  
+  # Workspace size in MB
+  workspace_size: 8192
+  
+  # Enable CUDA graph optimization
+  use_cuda_graph: true
+  
+  # Batch size optimization profiles [min, opt, max]
+  batch_sizes:
+    - 1
+    - 8
+    - 32
+  
+  # Optional: INT8 calibration cache path
+  # calibration_cache: ./calibration.cache
+
+# Triton Inference Server Settings
+triton:
+  # Maximum batch size
+  max_batch_size: 32
+  
+  # Enable dynamic batching
+  dynamic_batching: true
+  
+  # Preferred batch sizes for dynamic batching
+  preferred_batch_sizes:
+    - 1
+    - 4
+    - 8
+    - 16
+    - 32
+  
+  # Maximum queue delay in microseconds
+  max_queue_delay_microseconds: 500
+  
+  # Instance group configuration
+  instance_group:
+    - count: 2          # Number of instances
+      kind: KIND_GPU    # KIND_GPU or KIND_CPU
+      gpus: [0]         # Optional: specific GPU IDs
+  
+  # Enable model warmup
+  enable_warmup: true

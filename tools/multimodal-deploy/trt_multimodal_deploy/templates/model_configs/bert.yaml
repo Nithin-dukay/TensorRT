@@ -1,0 +1,49 @@
+# BERT Model Configuration Template
+# SPDX-FileCopyrightText: Copyright (c) 2024 NVIDIA CORPORATION & AFFILIATES.
+# SPDX-License-Identifier: Apache-2.0
+
+model_name: bert-base-uncased
+framework: huggingface
+
+conversion:
+  input_shapes:
+    input_ids:
+      - 1
+      - 128
+    attention_mask:
+      - 1
+      - 128
+  dynamic_axes:
+    input_ids:
+      0: batch_size
+      1: sequence_length
+    attention_mask:
+      0: batch_size
+      1: sequence_length
+    output:
+      0: batch_size
+      1: sequence_length
+  opset_version: 17
+
+build:
+  precision: fp16
+  workspace_size: 8192
+  use_cuda_graph: true
+  batch_sizes:
+    - 1
+    - 8
+    - 32
+
+triton:
+  max_batch_size: 32
+  dynamic_batching: true
+  preferred_batch_sizes:
+    - 1
+    - 4
+    - 8
+    - 16
+    - 32
+  max_queue_delay_microseconds: 500
+  instance_group:
+    - count: 2
+      kind: KIND_GPU

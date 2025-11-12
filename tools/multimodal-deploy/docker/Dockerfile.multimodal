@@ -1,0 +1,83 @@
+#
+# SPDX-FileCopyrightText: Copyright (c) 2024 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Dockerfile for TensorRT Multi-Modal Deployment Tool
+# Provides complete environment for model conversion, optimization, and deployment
+#
+
+ARG CUDA_VERSION=12.9.0
+ARG TENSORRT_VERSION=24.07
+
+# Stage 1: Build environment with TensorRT
+FROM nvcr.io/nvidia/tensorrt:${TENSORRT_VERSION}-py3 as builder
+
+LABEL maintainer="NVIDIA CORPORATION"
+LABEL description="TensorRT Multi-Modal Deployment Tool - One-Click Containerized Workflow"
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHONUNBUFFERED=1
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    cmake \
+    git \
+    wget \
+    curl \
+    vim \
+    libgl1-mesa-glx \
+    libglib2.0-0 \
+    libsm6 \
+    libxext6 \
+    libxrender-dev \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Upgrade pip and install build tools
+RUN pip3 install --upgrade pip setuptools wheel
+
+# Install Python dependencies
+COPY requirements.txt /tmp/requirements.txt
+RUN pip3 install --no-cache-dir -r /tmp/requirements.txt
+
+# Copy and install the tool
+COPY . /workspace/trt-multimodal-deploy
+WORKDIR /workspace/trt-multimodal-deploy
+RUN pip3 install -e .
+
+# Stage 2: Runtime environment
+FROM nvcr.io/nvidia/tensorrt:${TENSORRT_VERSION}-py3
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHONUNBUFFERED=1
+
+# Install runtime dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgl1-mesa-glx \
+    libglib2.0-0 \
+    libsm6 \
+    libxext6 \
+    libxrender-dev \
+    libgomp1 \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy installed packages from builder
+COPY --from=builder /usr/local/lib/python3.10/dist-packages /usr/local/lib/python3.10/dist-packages
+COPY --from=builder /usr/local/bin/trt-multimodal-deploy /usr/local/bin/trt-multimodal-deploy
+
+# Create working directories
+RUN mkdir -p /workspace/models /workspace/engines /workspace/model_repository
+WORKDIR /workspace
+
+# Set environment variables
+ENV PATH="/usr/local/bin:${PATH}"
+ENV LD_LIBRARY_PATH="/usr/local/lib:${LD_LIBRARY_PATH}"
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD trt-multimodal-deploy --version || exit 1
+
+# Default command
+CMD ["bash"]

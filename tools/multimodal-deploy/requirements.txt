@@ -1,0 +1,42 @@
+# Core dependencies for TensorRT Multi-Modal Deployment Tool
+# SPDX-FileCopyrightText: Copyright (c) 2024 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Deep Learning Frameworks
+torch>=2.0.0
+transformers>=4.30.0
+diffusers>=0.21.0
+
+# ONNX and Model Conversion
+onnx>=1.14.0
+onnxruntime>=1.15.0
+onnx-graphsurgeon>=0.3.27
+
+# TensorRT (installed separately via system packages or pip)
+# tensorrt>=10.0.0
+
+# Triton Client
+tritonclient[all]>=2.40.0
+
+# Model Hub Integration
+huggingface-hub>=0.16.0
+
+# Utilities
+numpy>=1.24.0
+pillow>=9.0.0
+pyyaml>=6.0
+click>=8.0.0
+colorama>=0.4.6
+tqdm>=4.65.0
+requests>=2.31.0
+
+# Image and Audio Processing
+opencv-python>=4.8.0
+librosa>=0.10.0
+soundfile>=0.12.0
+
+# Quantization Support
+pytorch-quantization>=2.1.2
+
+# Optional: For advanced model analysis
+polygraphy>=0.47.0
