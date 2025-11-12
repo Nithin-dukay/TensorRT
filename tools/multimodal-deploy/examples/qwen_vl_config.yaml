@@ -1,0 +1,49 @@
+# Example configuration for Qwen-VL model deployment
+# Usage: trt-multimodal-deploy --model Qwen/Qwen2-VL-7B-Instruct --config qwen_vl_config.yaml
+
+model:
+  type: multimodal
+  framework: transformers
+
+optimization:
+  precision: fp16
+  workspace_size: 6144  # MB
+  max_batch_size: 8
+
+triton:
+  model_name: qwen_vl
+  dynamic_batching: true
+  max_queue_delay: 100
+  instance_group:
+    - count: 1
+      kind: KIND_GPU
+      gpus: [0]
+
+inputs:
+  - name: input_ids
+    shape: [1, 512]
+    dtype: int64
+  - name: attention_mask
+    shape: [1, 512]
+    dtype: int64
+  - name: pixel_values
+    shape: [1, 3, 448, 448]
+    dtype: float32
+
+outputs:
+  - name: logits
+    shape: [1, 512, 151936]
+    dtype: float32
+
+dynamic_axes:
+  input_ids:
+    0: batch
+    1: sequence
+  attention_mask:
+    0: batch
+    1: sequence
+  pixel_values:
+    0: batch
+  logits:
+    0: batch
+    1: sequence

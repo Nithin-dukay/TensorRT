@@ -1,0 +1,39 @@
+# TensorRT Multi-Modal Deployment Tool Requirements
+
+# Core dependencies
+pyyaml>=6.0
+numpy>=1.24.0
+
+# Model frameworks
+torch>=2.0.0
+transformers>=4.35.0
+diffusers>=0.24.0
+optimum>=1.14.0
+
+# ONNX support
+onnx>=1.15.0
+onnxruntime>=1.16.0
+onnxruntime-gpu>=1.16.0
+
+# HuggingFace
+huggingface-hub>=0.19.0
+accelerate>=0.24.0
+safetensors>=0.4.0
+
+# Triton client
+tritonclient[all]>=2.40.0
+
+# Image processing (for vision models)
+Pillow>=10.0.0
+
+# Audio processing (for audio models)
+librosa>=0.10.0
+soundfile>=0.12.0
+
+# Utilities
+requests>=2.31.0
+tqdm>=4.66.0
+
+# Optional: For advanced features
+# tensorrt>=10.0.0  # Installed separately via NVIDIA packages
+# polygraphy>=0.49.0  # Comes with TensorRT

@@ -1,0 +1,44 @@
+# Example configuration for Whisper model deployment
+# Usage: trt-multimodal-deploy --model openai/whisper-large-v3 --config whisper_config.yaml
+
+model:
+  type: audio
+  framework: transformers
+
+optimization:
+  precision: fp16
+  workspace_size: 2048  # MB
+  max_batch_size: 16
+
+triton:
+  model_name: whisper
+  dynamic_batching: true
+  max_queue_delay: 50
+  instance_group:
+    - count: 2
+      kind: KIND_GPU
+      gpus: [0]
+
+inputs:
+  - name: input_features
+    shape: [1, 80, 3000]
+    dtype: float32
+  - name: decoder_input_ids
+    shape: [1, 1]
+    dtype: int64
+
+outputs:
+  - name: logits
+    shape: [1, 1, 51865]
+    dtype: float32
+
+dynamic_axes:
+  input_features:
+    0: batch
+    2: time
+  decoder_input_ids:
+    0: batch
+    1: sequence
+  logits:
+    0: batch
+    1: sequence

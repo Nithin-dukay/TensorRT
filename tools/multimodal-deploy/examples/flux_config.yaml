@@ -1,0 +1,53 @@
+# Example configuration for FLUX.1 model deployment
+# Usage: trt-multimodal-deploy --model black-forest-labs/FLUX.1-dev --config flux_config.yaml
+
+model:
+  type: multimodal
+  framework: diffusers
+  revision: 357b94aee9d50ec88e5e6dd9550fd7f957cb1baa
+
+optimization:
+  precision: fp16
+  workspace_size: 8192  # MB
+  max_batch_size: 4
+
+triton:
+  model_name: flux_unet
+  dynamic_batching: true
+  max_queue_delay: 100  # microseconds
+  instance_group:
+    - count: 1
+      kind: KIND_GPU
+      gpus: [0]
+
+inputs:
+  - name: prompt_embeds
+    shape: [1, 77, 4096]
+    dtype: float32
+  - name: pooled_prompt_embeds
+    shape: [1, 768]
+    dtype: float32
+  - name: timestep
+    shape: [1]
+    dtype: int64
+  - name: latents
+    shape: [1, 16, 64, 64]
+    dtype: float32
+
+outputs:
+  - name: sample
+    shape: [1, 16, 64, 64]
+    dtype: float32
+
+dynamic_axes:
+  prompt_embeds:
+    0: batch
+    1: sequence
+  latents:
+    0: batch
+    2: height
+    3: width
+  sample:
+    0: batch
+    2: height
+    3: width

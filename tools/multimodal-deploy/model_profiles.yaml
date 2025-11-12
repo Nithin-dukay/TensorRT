@@ -1,0 +1,283 @@
+# Model Profiles for Multi-Modal Deployment
+# Defines configurations for common multi-modal models
+
+profiles:
+  # FLUX Models (Text-to-Image Diffusion)
+  flux:
+    pattern: "flux|FLUX"
+    model_type: "multimodal"
+    framework: "diffusers"
+    inputs:
+      - name: "prompt_embeds"
+        shape: [1, 77, 4096]
+        dtype: "float32"
+      - name: "pooled_prompt_embeds"
+        shape: [1, 768]
+        dtype: "float32"
+      - name: "timestep"
+        shape: [1]
+        dtype: "int64"
+      - name: "latents"
+        shape: [1, 16, 64, 64]
+        dtype: "float32"
+    outputs:
+      - name: "sample"
+        shape: [1, 16, 64, 64]
+        dtype: "float32"
+    dynamic_axes:
+      prompt_embeds: {0: "batch", 1: "sequence"}
+      latents: {0: "batch", 2: "height", 3: "width"}
+    optimization:
+      precision: "fp16"
+      workspace_size: 8192
+      max_batch_size: 4
+    
+  # Qwen-VL Models (Vision-Language)
+  qwen-vl:
+    pattern: "qwen.*vl|Qwen.*VL"
+    model_type: "multimodal"
+    framework: "transformers"
+    inputs:
+      - name: "input_ids"
+        shape: [1, 512]
+        dtype: "int64"
+      - name: "attention_mask"
+        shape: [1, 512]
+        dtype: "int64"
+      - name: "pixel_values"
+        shape: [1, 3, 448, 448]
+        dtype: "float32"
+    outputs:
+      - name: "logits"
+        shape: [1, 512, 151936]
+        dtype: "float32"
+    dynamic_axes:
+      input_ids: {0: "batch", 1: "sequence"}
+      attention_mask: {0: "batch", 1: "sequence"}
+      pixel_values: {0: "batch"}
+      logits: {0: "batch", 1: "sequence"}
+    optimization:
+      precision: "fp16"
+      workspace_size: 6144
+      max_batch_size: 8
+  
+  # Qwen2 Image Models
+  qwen2-image:
+    pattern: "qwen2.*image|Qwen2.*Image"
+    model_type: "multimodal"
+    framework: "transformers"
+    inputs:
+      - name: "input_ids"
+        shape: [1, 256]
+        dtype: "int64"
+      - name: "pixel_values"
+        shape: [1, 3, 224, 224]
+        dtype: "float32"
+    outputs:
+      - name: "logits"
+        shape: [1, 256, 151936]
+        dtype: "float32"
+    dynamic_axes:
+      input_ids: {0: "batch", 1: "sequence"}
+      pixel_values: {0: "batch"}
+      logits: {0: "batch", 1: "sequence"}
+    optimization:
+      precision: "fp16"
+      workspace_size: 4096
+      max_batch_size: 8
+  
+  # LLaVA Models (Vision-Language)
+  llava:
+    pattern: "llava|LLaVA"
+    model_type: "multimodal"
+    framework: "transformers"
+    inputs:
+      - name: "input_ids"
+        shape: [1, 512]
+        dtype: "int64"
+      - name: "attention_mask"
+        shape: [1, 512]
+        dtype: "int64"
+      - name: "pixel_values"
+        shape: [1, 3, 336, 336]
+        dtype: "float32"
+    outputs:
+      - name: "logits"
+        shape: [1, 512, 32000]
+        dtype: "float32"
+    dynamic_axes:
+      input_ids: {0: "batch", 1: "sequence"}
+      attention_mask: {0: "batch", 1: "sequence"}
+      pixel_values: {0: "batch"}
+      logits: {0: "batch", 1: "sequence"}
+    optimization:
+      precision: "fp16"
+      workspace_size: 4096
+      max_batch_size: 4
+  
+  # Whisper Models (Speech-to-Text)
+  whisper:
+    pattern: "whisper|Whisper"
+    model_type: "audio"
+    framework: "transformers"
+    inputs:
+      - name: "input_features"
+        shape: [1, 80, 3000]
+        dtype: "float32"
+      - name: "decoder_input_ids"
+        shape: [1, 1]
+        dtype: "int64"
+    outputs:
+      - name: "logits"
+        shape: [1, 1, 51865]
+        dtype: "float32"
+    dynamic_axes:
+      input_features: {0: "batch", 2: "time"}
+      decoder_input_ids: {0: "batch", 1: "sequence"}
+      logits: {0: "batch", 1: "sequence"}
+    optimization:
+      precision: "fp16"
+      workspace_size: 2048
+      max_batch_size: 16
+  
+  # Wav2Vec2 Models (Speech Recognition)
+  wav2vec2:
+    pattern: "wav2vec2|Wav2Vec2"
+    model_type: "audio"
+    framework: "transformers"
+    inputs:
+      - name: "input_values"
+        shape: [1, 16000]
+        dtype: "float32"
+      - name: "attention_mask"
+        shape: [1, 16000]
+        dtype: "int64"
+    outputs:
+      - name: "logits"
+        shape: [1, 50, 32]
+        dtype: "float32"
+    dynamic_axes:
+      input_values: {0: "batch", 1: "time"}
+      attention_mask: {0: "batch", 1: "time"}
+      logits: {0: "batch", 1: "time"}
+    optimization:
+      precision: "fp16"
+      workspace_size: 2048
+      max_batch_size: 8
+  
+  # CLIP Models (Vision-Language)
+  clip:
+    pattern: "clip|CLIP"
+    model_type: "multimodal"
+    framework: "transformers"
+    inputs:
+      - name: "input_ids"
+        shape: [1, 77]
+        dtype: "int64"
+      - name: "pixel_values"
+        shape: [1, 3, 224, 224]
+        dtype: "float32"
+    outputs:
+      - name: "text_embeds"
+        shape: [1, 512]
+        dtype: "float32"
+      - name: "image_embeds"
+        shape: [1, 512]
+        dtype: "float32"
+    dynamic_axes:
+      input_ids: {0: "batch"}
+      pixel_values: {0: "batch"}
+      text_embeds: {0: "batch"}
+      image_embeds: {0: "batch"}
+    optimization:
+      precision: "fp16"
+      workspace_size: 2048
+      max_batch_size: 32
+  
+  # Stable Diffusion Models
+  stable-diffusion:
+    pattern: "stable.*diffusion|StableDiffusion"
+    model_type: "multimodal"
+    framework: "diffusers"
+    inputs:
+      - name: "sample"
+        shape: [1, 4, 64, 64]
+        dtype: "float32"
+      - name: "timestep"
+        shape: [1]
+        dtype: "int64"
+      - name: "encoder_hidden_states"
+        shape: [1, 77, 768]
+        dtype: "float32"
+    outputs:
+      - name: "out_sample"
+        shape: [1, 4, 64, 64]
+        dtype: "float32"
+    dynamic_axes:
+      sample: {0: "batch", 2: "height", 3: "width"}
+      encoder_hidden_states: {0: "batch", 1: "sequence"}
+      out_sample: {0: "batch", 2: "height", 3: "width"}
+    optimization:
+      precision: "fp16"
+      workspace_size: 4096
+      max_batch_size: 4
+  
+  # Vision Transformer (ViT) Models
+  vit:
+    pattern: "vit|ViT|vision.*transformer"
+    model_type: "vision"
+    framework: "transformers"
+    inputs:
+      - name: "pixel_values"
+        shape: [1, 3, 224, 224]
+        dtype: "float32"
+    outputs:
+      - name: "logits"
+        shape: [1, 1000]
+        dtype: "float32"
+    dynamic_axes:
+      pixel_values: {0: "batch"}
+      logits: {0: "batch"}
+    optimization:
+      precision: "fp16"
+      workspace_size: 2048
+      max_batch_size: 32
+  
+  # BERT Models (Language)
+  bert:
+    pattern: "bert|BERT"
+    model_type: "language"
+    framework: "transformers"
+    inputs:
+      - name: "input_ids"
+        shape: [1, 512]
+        dtype: "int64"
+      - name: "attention_mask"
+        shape: [1, 512]
+        dtype: "int64"
+      - name: "token_type_ids"
+        shape: [1, 512]
+        dtype: "int64"
+    outputs:
+      - name: "logits"
+        shape: [1, 512, 30522]
+        dtype: "float32"
+    dynamic_axes:
+      input_ids: {0: "batch", 1: "sequence"}
+      attention_mask: {0: "batch", 1: "sequence"}
+      token_type_ids: {0: "batch", 1: "sequence"}
+      logits: {0: "batch", 1: "sequence"}
+    optimization:
+      precision: "fp16"
+      workspace_size: 2048
+      max_batch_size: 16
+
+# Default configuration for unknown models
+default:
+  model_type: "auto"
+  framework: "transformers"
+  optimization:
+    precision: "fp16"
+    workspace_size: 4096
+    max_batch_size: 8
+  dynamic_axes: {}
