@@ -40,6 +40,8 @@ public:
     CUDADriverWrapper(CUDADriverWrapper const&) = delete;
     CUDADriverWrapper& operator=(CUDADriverWrapper const&) = delete;
 
+    CUresult cuInit(uint32_t flags) const;
+
     CUresult cuGetErrorName(CUresult error, char const** pStr) const;
 
     CUresult cuFuncSetAttribute(CUfunction hfunc, CUfunction_attribute attrib, int32_t value) const;
@@ -72,6 +74,7 @@ public:
 
 private:
     void* handle;
+    CUresult (*_cuInit)(uint32_t);
     CUresult (*_cuGetErrorName)(CUresult, char const**);
     CUresult (*_cuFuncSetAttribute)(CUfunction, CUfunction_attribute, int32_t);
     CUresult (*_cuLinkComplete)(CUlinkState, void**, size_t*);
@@ -104,6 +107,21 @@ inline void cuErrCheck_(CUresult stat, CUDADriverWrapper const& wrap, char const
 constexpr int32_t getCudaLibVersionMaj() noexcept
 {
     return CUDA_VERSION / 1000U;
+}
+
+//! Ensure CUDA context is available for the current thread
+//! This function should be called before using CUDA Driver API functions that require a context
+//! (like cuModuleLoadData, cuModuleGetFunction, etc.) to avoid CUDA_ERROR_ILLEGAL_ADDRESS
+//! 
+//! The function uses cudaFree(0) to force the creation of a primary context if one doesn't exist.
+//! This is the recommended approach when mixing CUDA Runtime and Driver APIs.
+//!
+//! \return cudaSuccess if context is available, error code otherwise
+inline cudaError_t ensureCudaContext()
+{
+    // Force primary context creation if it doesn't exist
+    // cudaFree(0) is a lightweight operation that ensures a context is bound to the current thread
+    return cudaFree(0);
 }
 
 } // namespace nvinfer1

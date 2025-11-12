@@ -50,7 +50,30 @@ CUDADriverWrapper::CUDADriverWrapper()
         return ret;
     };
 
+    // Load cuInit first as it's needed for initialization
+    *(void**) (&_cuInit) = load_sym(handle, "cuInit");
     *(void**) (&_cuGetErrorName) = load_sym(handle, "cuGetErrorName");
+    
+    // Initialize CUDA Driver API - CRITICAL for cuModuleLoadData and other driver API functions
+    // This must be called before any other CUDA driver API functions
+    CUresult initResult = (*_cuInit)(0);
+    if (initResult != CUDA_SUCCESS)
+    {
+        char const* errStr = nullptr;
+        // Try to get error string, but it might not work if init failed
+        if (_cuGetErrorName != nullptr)
+        {
+            (*_cuGetErrorName)(initResult, &errStr);
+            fprintf(stderr, "CUDA Driver API initialization failed: %s (error code: %d)\n", 
+                    errStr ? errStr : "unknown", initResult);
+        }
+        else
+        {
+            fprintf(stderr, "CUDA Driver API initialization failed with error code: %d\n", initResult);
+        }
+        PLUGIN_ASSERT(false && "Failed to initialize CUDA Driver API");
+    }
+
     *(void**) (&_cuFuncSetAttribute) = load_sym(handle, "cuFuncSetAttribute");
     *(void**) (&_cuLinkComplete) = load_sym(handle, "cuLinkComplete");
     *(void**) (&_cuModuleUnload) = load_sym(handle, "cuModuleUnload");
@@ -67,6 +90,11 @@ CUDADriverWrapper::CUDADriverWrapper()
 CUDADriverWrapper::~CUDADriverWrapper()
 {
     dllClose(handle);
+}
+
+CUresult CUDADriverWrapper::cuInit(uint32_t flags) const
+{
+    return (*_cuInit)(flags);
 }
 
 CUresult CUDADriverWrapper::cuGetErrorName(CUresult error, char const** pStr) const
