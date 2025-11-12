@@ -1,0 +1,69 @@
+# Docker Compose for TensorRT Multi-Modal Deployment
+# SPDX-FileCopyrightText: Copyright (c) 1993-2024 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+version: '3.8'
+
+services:
+  # TensorRT Multi-Modal Deployment Service
+  trt-multimodal:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        CUDA_VERSION: "12.9.0"
+        TRITON_VERSION: "24.11"
+    image: trt-multimodal:latest
+    container_name: trt-multimodal-deploy
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - CUDA_VISIBLE_DEVICES=0
+    volumes:
+      - ./models:/workspace/models
+      - ./output:/workspace/output
+      - ./configs:/workspace/configs
+    ports:
+      - "8000:8000"  # Triton HTTP
+      - "8001:8001"  # Triton gRPC
+      - "8002:8002"  # Triton Metrics
+    shm_size: '2gb'
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    command: /bin/bash
+    stdin_open: true
+    tty: true
+
+  # Standalone Triton Server (for pre-built models)
+  triton-server:
+    image: nvcr.io/nvidia/tritonserver:24.11-py3
+    container_name: triton-inference-server
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+    volumes:
+      - ./output/triton_model_repo:/models
+    ports:
+      - "8100:8000"  # Triton HTTP
+      - "8101:8001"  # Triton gRPC
+      - "8102:8002"  # Triton Metrics
+    shm_size: '2gb'
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    command: tritonserver --model-repository=/models --log-verbose=1
+    profiles:
+      - triton-only
+
+networks:
+  default:
+    name: trt-multimodal-network

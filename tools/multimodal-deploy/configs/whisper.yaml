@@ -1,0 +1,33 @@
+# Configuration for Whisper Speech-to-Text Model
+# Model: openai/whisper-large-v3
+
+model:
+  name: "openai/whisper-large-v3"
+  revision: null
+  custom_name: "whisper_large_v3"
+  type: "audio"
+
+onnx:
+  opset_version: 17
+  dynamic_axes:
+    input_features:
+      0: "batch"
+      2: "time"
+    decoder_input_ids:
+      0: "batch"
+      1: "sequence"
+
+tensorrt:
+  workspace_size_mb: 4096  # 4GB
+  fp16: true
+  int8: false
+  min_batch: 1
+  opt_batch: 4
+  max_batch: 16
+
+triton:
+  http_port: 8000
+  grpc_port: 8001
+  metrics_port: 8002
+  max_batch_size: 16
+  instance_count: 2  # Can handle multiple instances for audio

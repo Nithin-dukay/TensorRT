@@ -1,0 +1,39 @@
+# Configuration for Qwen2-VL Vision-Language Model
+# Model: Qwen/Qwen2-VL-7B-Instruct
+
+model:
+  name: "Qwen/Qwen2-VL-7B-Instruct"
+  revision: null
+  custom_name: "qwen2_vl_7b"
+  type: "vision-language"
+
+onnx:
+  opset_version: 17
+  dynamic_axes:
+    input_ids:
+      0: "batch"
+      1: "sequence"
+    attention_mask:
+      0: "batch"
+      1: "sequence"
+    pixel_values:
+      0: "batch"
+      1: "num_images"
+      2: "channels"
+      3: "height"
+      4: "width"
+
+tensorrt:
+  workspace_size_mb: 6144  # 6GB for 7B model
+  fp16: true
+  int8: false
+  min_batch: 1
+  opt_batch: 2
+  max_batch: 8
+
+triton:
+  http_port: 8000
+  grpc_port: 8001
+  metrics_port: 8002
+  max_batch_size: 8
+  instance_count: 1
