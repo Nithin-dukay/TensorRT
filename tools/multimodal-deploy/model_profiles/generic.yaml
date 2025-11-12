@@ -1,0 +1,51 @@
+# Generic Model Profile
+# Fallback profile for models without specific configuration
+
+model_type: generic
+converter_module: generic_converter
+
+# Model architecture details
+architecture:
+  type: transformer
+  modality: text
+  
+# Default input/output specifications
+inputs:
+  - name: input_ids
+    shape: [1, 128]
+    dtype: int64
+
+outputs:
+  - name: output
+    shape: [1, 128, 768]
+    dtype: float32
+
+# Dynamic shape profiles
+dynamic_shapes:
+  min:
+    input_ids: [1, 1]
+  opt:
+    input_ids: [1, 128]
+  max:
+    input_ids: [1, 512]
+
+# Default sequence length
+default_seq_length: 128
+
+# TensorRT optimization settings
+tensorrt:
+  workspace_mb: 4096
+  fp16: true
+  int8: false
+  use_cuda_graph: true
+  builder_optimization_level: 3
+
+# Triton configuration
+triton:
+  max_batch_size: 8
+  instance_group:
+    - count: 1
+      kind: KIND_GPU
+  dynamic_batching:
+    preferred_batch_size: [1, 2, 4, 8]
+    max_queue_delay_microseconds: 100

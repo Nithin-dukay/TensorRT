@@ -1,0 +1,27 @@
+# Example Configuration for Whisper Model Deployment
+# Usage: trt-multimodal-deploy --config whisper_config.yaml
+
+# Model specification
+model: openai/whisper-large-v3
+revision: main
+
+# Working directory
+work_dir: ./whisper_deployment
+
+# TensorRT optimization
+fp16: true
+workspace: 4096
+
+# Dynamic shapes (optional - will use profile defaults if not specified)
+# min_shapes: "input_features:1x80x1500"
+# opt_shapes: "input_features:1x80x3000"
+# max_shapes: "input_features:1x80x3000"
+
+# Triton configuration
+enable_triton: true
+max_batch_size: 16
+instance_count: 1
+
+# Validation
+validate: true
+verbose: true

@@ -1,0 +1,27 @@
+# Example Configuration for Qwen-VL Model Deployment
+# Usage: trt-multimodal-deploy --config qwen_vl_config.yaml
+
+# Model specification
+model: Qwen/Qwen-VL
+revision: main
+
+# Working directory
+work_dir: ./qwen_vl_deployment
+
+# TensorRT optimization
+fp16: true
+workspace: 16384
+
+# Dynamic shapes for vision-language models
+min_shapes: "input_ids:1x1,pixel_values:1x3x224x224"
+opt_shapes: "input_ids:1x512,pixel_values:1x3x448x448"
+max_shapes: "input_ids:1x2048,pixel_values:1x3x448x448"
+
+# Triton configuration
+enable_triton: true
+max_batch_size: 8
+instance_count: 1
+
+# Validation
+validate: true
+verbose: true

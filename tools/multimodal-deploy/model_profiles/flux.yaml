@@ -1,0 +1,70 @@
+# FLUX Model Profile
+# For black-forest-labs/FLUX.1-dev and similar diffusion models
+
+model_type: flux
+converter_module: flux_converter
+
+# Model architecture details
+architecture:
+  type: diffusion
+  modality: text-to-image
+  
+# Default input/output specifications
+inputs:
+  - name: prompt_embeds
+    shape: [1, 77, 4096]
+    dtype: float32
+  - name: pooled_prompt_embeds
+    shape: [1, 768]
+    dtype: float32
+  - name: timestep
+    shape: [1]
+    dtype: int64
+  - name: latents
+    shape: [1, 16, 64, 64]
+    dtype: float32
+
+outputs:
+  - name: sample
+    shape: [1, 16, 64, 64]
+    dtype: float32
+
+# Dynamic shape profiles
+dynamic_shapes:
+  min:
+    prompt_embeds: [1, 77, 4096]
+    pooled_prompt_embeds: [1, 768]
+    latents: [1, 16, 32, 32]
+  opt:
+    prompt_embeds: [1, 77, 4096]
+    pooled_prompt_embeds: [1, 768]
+    latents: [1, 16, 64, 64]
+  max:
+    prompt_embeds: [1, 77, 4096]
+    pooled_prompt_embeds: [1, 768]
+    latents: [1, 16, 128, 128]
+
+# TensorRT optimization settings
+tensorrt:
+  workspace_mb: 8192
+  fp16: true
+  int8: false
+  use_cuda_graph: true
+  builder_optimization_level: 5
+
+# Triton configuration
+triton:
+  max_batch_size: 4
+  instance_group:
+    - count: 1
+      kind: KIND_GPU
+  dynamic_batching:
+    preferred_batch_size: [1, 2, 4]
+    max_queue_delay_microseconds: 100
+
+# Known issues and workarounds
+known_issues:
+  - issue: "OneHot operator not supported"
+    workaround: "Use ONNX opset 17 or higher"
+  - issue: "Large memory footprint"
+    workaround: "Use FP16 precision and increase workspace size"

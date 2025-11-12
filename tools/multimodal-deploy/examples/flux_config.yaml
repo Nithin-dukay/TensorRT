@@ -1,0 +1,27 @@
+# Example Configuration for FLUX Model Deployment
+# Usage: trt-multimodal-deploy --config flux_config.yaml
+
+# Model specification
+model: black-forest-labs/FLUX.1-dev
+revision: 357b94aee9d50ec88e5e6dd9550fd7f957cb1baa
+
+# Working directory
+work_dir: ./flux_deployment
+
+# TensorRT optimization
+fp16: true
+workspace: 8192
+
+# Dynamic shapes for diffusion models
+min_shapes: "latents:1x16x32x32"
+opt_shapes: "latents:1x16x64x64"
+max_shapes: "latents:1x16x128x128"
+
+# Triton configuration
+enable_triton: true
+max_batch_size: 4
+instance_count: 1
+
+# Validation
+validate: true
+verbose: true

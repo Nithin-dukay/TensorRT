@@ -1,0 +1,74 @@
+# Whisper Model Profile
+# For openai/whisper-* models (tiny, base, small, medium, large, large-v2, large-v3)
+
+model_type: whisper
+converter_module: whisper_converter
+
+# Model architecture details
+architecture:
+  type: speech_to_text
+  modality: audio
+  encoder_decoder: true
+  
+# Default input/output specifications
+inputs:
+  - name: input_features
+    shape: [1, 80, 3000]
+    dtype: float32
+    description: "Mel spectrogram features"
+  - name: decoder_input_ids
+    shape: [1, 1]
+    dtype: int64
+    description: "Decoder input tokens"
+
+outputs:
+  - name: logits
+    shape: [1, 1, 51865]
+    dtype: float32
+    description: "Token logits"
+
+# Dynamic shape profiles
+dynamic_shapes:
+  min:
+    input_features: [1, 80, 1500]
+    decoder_input_ids: [1, 1]
+  opt:
+    input_features: [1, 80, 3000]
+    decoder_input_ids: [1, 448]
+  max:
+    input_features: [1, 80, 3000]
+    decoder_input_ids: [1, 448]
+
+# TensorRT optimization settings
+tensorrt:
+  workspace_mb: 4096
+  fp16: true
+  int8: false
+  use_cuda_graph: true
+  builder_optimization_level: 5
+
+# Triton configuration
+triton:
+  max_batch_size: 16
+  instance_group:
+    - count: 1
+      kind: KIND_GPU
+  dynamic_batching:
+    preferred_batch_size: [1, 4, 8, 16]
+    max_queue_delay_microseconds: 100
+
+# Audio preprocessing
+preprocessing:
+  sample_rate: 16000
+  n_fft: 400
+  hop_length: 160
+  n_mels: 80
+
+# Known issues and workarounds
+known_issues:
+  - issue: "Encoder-decoder architecture complexity"
+    workaround: "Export encoder and decoder separately"
+  - issue: "Autoregressive decoding"
+    workaround: "Use beam search or greedy decoding in post-processing"
+  - issue: "Long audio sequences"
+    workaround: "Chunk audio into 30-second segments"

@@ -1,0 +1,73 @@
+# Qwen-VL Model Profile
+# For Qwen/Qwen-VL and Qwen/Qwen2-VL models
+
+model_type: qwen_vl
+converter_module: qwen_vl_converter
+
+# Model architecture details
+architecture:
+  type: vision_language
+  modality: multi-modal
+  
+# Default input/output specifications
+inputs:
+  - name: input_ids
+    shape: [1, 512]
+    dtype: int64
+  - name: attention_mask
+    shape: [1, 512]
+    dtype: int64
+  - name: pixel_values
+    shape: [1, 3, 448, 448]
+    dtype: float32
+  - name: image_grid_thw
+    shape: [1, 3]
+    dtype: int64
+
+outputs:
+  - name: logits
+    shape: [1, 512, 151936]
+    dtype: float32
+
+# Dynamic shape profiles
+dynamic_shapes:
+  min:
+    input_ids: [1, 1]
+    attention_mask: [1, 1]
+    pixel_values: [1, 3, 224, 224]
+    image_grid_thw: [1, 3]
+  opt:
+    input_ids: [1, 512]
+    attention_mask: [1, 512]
+    pixel_values: [1, 3, 448, 448]
+    image_grid_thw: [1, 3]
+  max:
+    input_ids: [1, 2048]
+    attention_mask: [1, 2048]
+    pixel_values: [1, 3, 448, 448]
+    image_grid_thw: [1, 3]
+
+# TensorRT optimization settings
+tensorrt:
+  workspace_mb: 16384
+  fp16: true
+  int8: false
+  use_cuda_graph: true
+  builder_optimization_level: 5
+
+# Triton configuration
+triton:
+  max_batch_size: 8
+  instance_group:
+    - count: 1
+      kind: KIND_GPU
+  dynamic_batching:
+    preferred_batch_size: [1, 2, 4, 8]
+    max_queue_delay_microseconds: 100
+
+# Known issues and workarounds
+known_issues:
+  - issue: "Attention mask broadcasting"
+    workaround: "Ensure attention_mask shape matches input_ids"
+  - issue: "Vision encoder compatibility"
+    workaround: "Export vision and language components separately"
