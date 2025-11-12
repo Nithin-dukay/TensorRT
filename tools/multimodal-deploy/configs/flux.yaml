@@ -1,0 +1,54 @@
+# Configuration template for FLUX diffusion models
+# Model: black-forest-labs/FLUX.1-dev
+
+model:
+  framework: pytorch
+  type: diffusion
+  precision: fp16
+
+conversion:
+  onnx:
+    opset_version: 17
+    dynamic_axes:
+      latent_model_input: {0: 'batch', 2: 'height', 3: 'width'}
+      prompt_embeds: {0: 'batch'}
+      timestep: {0: 'batch'}
+  
+  tensorrt:
+    workspace_size: 8192  # 8GB for large diffusion models
+    fp16: true
+    int8: false
+    min_shapes:
+      latent_model_input: [1, 4, 64, 64]
+      prompt_embeds: [1, 77, 768]
+      timestep: [1]
+    opt_shapes:
+      latent_model_input: [1, 4, 128, 128]
+      prompt_embeds: [1, 77, 768]
+      timestep: [1]
+    max_shapes:
+      latent_model_input: [4, 4, 256, 256]
+      prompt_embeds: [4, 77, 768]
+      timestep: [4]
+
+triton:
+  platform: tensorrt_plan
+  max_batch_size: 4
+  instance_count: 1
+  dynamic_batching: true
+
+inputs:
+  - name: latent_model_input
+    dtype: TYPE_FP16
+    dims: [4, -1, -1]
+  - name: prompt_embeds
+    dtype: TYPE_FP16
+    dims: [77, 768]
+  - name: timestep
+    dtype: TYPE_FP32
+    dims: [1]
+
+outputs:
+  - name: sample
+    dtype: TYPE_FP16
+    dims: [4, -1, -1]

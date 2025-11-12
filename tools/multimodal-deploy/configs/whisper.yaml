@@ -1,0 +1,47 @@
+# Configuration template for Whisper models
+# Model: openai/whisper-large-v3
+
+model:
+  framework: pytorch
+  type: speech-to-text
+  precision: fp16
+
+conversion:
+  onnx:
+    opset_version: 17
+    dynamic_axes:
+      input_features: {0: 'batch', 2: 'sequence'}
+      decoder_input_ids: {0: 'batch', 1: 'sequence'}
+  
+  tensorrt:
+    workspace_size: 4096  # 4GB
+    fp16: true
+    int8: false
+    min_shapes:
+      input_features: [1, 80, 1]
+      decoder_input_ids: [1, 1]
+    opt_shapes:
+      input_features: [1, 80, 3000]
+      decoder_input_ids: [1, 128]
+    max_shapes:
+      input_features: [8, 80, 6000]
+      decoder_input_ids: [8, 448]
+
+triton:
+  platform: tensorrt_plan
+  max_batch_size: 8
+  instance_count: 1
+  dynamic_batching: true
+
+inputs:
+  - name: input_features
+    dtype: TYPE_FP16
+    dims: [80, -1]
+  - name: decoder_input_ids
+    dtype: TYPE_INT32
+    dims: [-1]
+
+outputs:
+  - name: logits
+    dtype: TYPE_FP16
+    dims: [-1, -1]
