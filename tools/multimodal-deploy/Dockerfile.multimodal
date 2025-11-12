@@ -1,0 +1,92 @@
+#
+# SPDX-FileCopyrightText: Copyright (c) 1993-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Multi-stage Dockerfile for TensorRT Multi-Modal Model Deployment
+#
+
+# Stage 1: Base image with TensorRT
+FROM nvcr.io/nvidia/tensorrt:24.12-py3 AS tensorrt-base
+
+LABEL maintainer="NVIDIA CORPORATION"
+LABEL description="TensorRT Multi-Modal Model Deployment with Triton Server"
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHONUNBUFFERED=1
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    wget \
+    curl \
+    git \
+    build-essential \
+    libssl-dev \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Python dependencies
+RUN pip install --no-cache-dir --upgrade pip setuptools wheel
+
+# Stage 2: Add Triton Server
+FROM tensorrt-base AS triton-base
+
+# Install Triton client libraries
+RUN pip install --no-cache-dir \
+    tritonclient[all]>=2.30.0 \
+    nvidia-pytriton>=0.4.0
+
+# Stage 3: Add deployment tools
+FROM triton-base AS deployment-tools
+
+WORKDIR /workspace
+
+# Copy deployment tool
+COPY . /workspace/trt-multimodal-deploy/
+
+# Install deployment tool and dependencies
+RUN cd /workspace/trt-multimodal-deploy && \
+    pip install --no-cache-dir -e . && \
+    pip install --no-cache-dir \
+    torch>=2.0.0 \
+    torchvision>=0.15.0 \
+    transformers>=4.30.0 \
+    diffusers>=0.20.0 \
+    accelerate>=0.20.0 \
+    safetensors>=0.3.0 \
+    onnx>=1.14.0 \
+    onnxruntime>=1.15.0 \
+    onnx-simplifier>=0.4.0
+
+# Create directories
+RUN mkdir -p /models /configs /workspace/output
+
+# Set environment variables
+ENV PATH="/workspace/trt-multimodal-deploy:${PATH}"
+ENV PYTHONPATH="/workspace/trt-multimodal-deploy:${PYTHONPATH}"
+
+# Stage 4: Final image with Triton Server
+FROM deployment-tools AS final
+
+# Download and install Triton Server
+ARG TRITON_VERSION=2.41.0
+RUN wget -q https://github.com/triton-inference-server/server/releases/download/v${TRITON_VERSION}/tritonserver${TRITON_VERSION}-py3-min.tar.gz && \
+    tar -xzf tritonserver${TRITON_VERSION}-py3-min.tar.gz -C /opt && \
+    rm tritonserver${TRITON_VERSION}-py3-min.tar.gz
+
+ENV PATH="/opt/tritonserver/bin:${PATH}"
+ENV LD_LIBRARY_PATH="/opt/tritonserver/lib:${LD_LIBRARY_PATH}"
+
+# Expose Triton Server ports
+EXPOSE 8000 8001 8002
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD curl -f http://localhost:8000/v2/health/ready || exit 1
+
+# Default command
+CMD ["bash"]
+
+# Usage examples:
+# Build: docker build -f Dockerfile.multimodal -t trt-multimodal:latest .
+# Run deployment: docker run --rm --gpus all -v $(pwd)/models:/models trt-multimodal:latest trt-multimodal-deploy --model flux --enable-triton
+# Run Triton: docker run --rm --gpus all -p 8000:8000 -p 8001:8001 -p 8002:8002 -v $(pwd)/models:/models trt-multimodal:latest tritonserver --model-repository=/models/triton_model_repository

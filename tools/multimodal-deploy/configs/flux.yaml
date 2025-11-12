@@ -1,0 +1,115 @@
+#
+# SPDX-FileCopyrightText: Copyright (c) 1993-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Configuration for FLUX.1 Diffusion Model Deployment
+#
+
+model:
+  name: "flux"
+  type: "diffusion"
+  framework: "pytorch"
+  huggingface_id: "black-forest-labs/FLUX.1-dev"
+  revision: null  # Use latest, or specify commit hash
+  description: "FLUX.1 text-to-image diffusion model"
+  
+  # Model-specific parameters
+  input_names:
+    - "latent"
+    - "timestep"
+    - "prompt_embeds"
+    - "pooled_prompt_embeds"
+  
+  output_names:
+    - "sample"
+
+conversion:
+  opset_version: 17
+  
+  # Dynamic axes for variable batch size and resolution
+  dynamic_axes:
+    latent: [0, 2, 3]
+    timestep: [0]
+    prompt_embeds: [0, 1]
+    pooled_prompt_embeds: [0]
+    sample: [0, 2, 3]
+  
+  # Export options
+  export_params: true
+  do_constant_folding: true
+  
+tensorrt:
+  precision: "fp16"  # fp32, fp16, or int8
+  max_workspace_size: 17179869184  # 16GB for large diffusion models
+  
+  # Optimization profiles for dynamic shapes
+  profiles:
+    - name: "default"
+      min_shapes:
+        latent: [1, 4, 64, 64]      # 512x512 image
+        timestep: [1]
+        prompt_embeds: [1, 77, 4096]
+        pooled_prompt_embeds: [1, 768]
+      opt_shapes:
+        latent: [1, 4, 128, 128]    # 1024x1024 image
+        timestep: [1]
+        prompt_embeds: [1, 77, 4096]
+        pooled_prompt_embeds: [1, 768]
+      max_shapes:
+        latent: [4, 4, 256, 256]    # 2048x2048 image, batch 4
+        timestep: [4]
+        prompt_embeds: [4, 77, 4096]
+        pooled_prompt_embeds: [4, 768]
+  
+  # Builder config
+  builder_optimization_level: 5
+  avg_timing_iterations: 4
+  
+triton:
+  max_batch_size: 0  # Disable batching for diffusion models
+  
+  # Input specifications
+  inputs:
+    - name: "latent"
+      data_type: "TYPE_FP32"
+      dims: [4, -1, -1]  # [channels, height, width]
+    
+    - name: "timestep"
+      data_type: "TYPE_FP32"
+      dims: [1]
+    
+    - name: "prompt_embeds"
+      data_type: "TYPE_FP32"
+      dims: [77, 4096]
+    
+    - name: "pooled_prompt_embeds"
+      data_type: "TYPE_FP32"
+      dims: [768]
+  
+  # Output specifications
+  outputs:
+    - name: "sample"
+      data_type: "TYPE_FP32"
+      dims: [4, -1, -1]
+  
+  # Instance group configuration
+  instance_group:
+    - count: 1
+      kind: "KIND_GPU"
+      gpus: [0]
+  
+  # Dynamic batching (disabled for diffusion)
+  dynamic_batching: {}
+  
+  # Optimization settings
+  optimization:
+    priority: "PRIORITY_MAX"
+    cuda:
+      graphs: true
+      busy_wait_events: true
+
+# Deployment settings
+deployment:
+  validate_outputs: true
+  benchmark_iterations: 10
+  warmup_iterations: 3

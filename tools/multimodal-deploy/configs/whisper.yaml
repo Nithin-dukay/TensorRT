@@ -1,0 +1,89 @@
+#
+# SPDX-FileCopyrightText: Copyright (c) 1993-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Configuration for Whisper Speech Recognition Model Deployment
+#
+
+model:
+  name: "whisper"
+  type: "speech"
+  framework: "pytorch"
+  huggingface_id: "openai/whisper-large-v3"
+  revision: null
+  description: "Whisper automatic speech recognition model"
+  
+  input_names:
+    - "input_features"
+    - "decoder_input_ids"
+  
+  output_names:
+    - "logits"
+
+conversion:
+  opset_version: 17
+  
+  dynamic_axes:
+    input_features: [0, 2]     # [batch, n_mels, time]
+    decoder_input_ids: [0, 1]  # [batch, sequence]
+    logits: [0, 1, 2]          # [batch, sequence, vocab]
+  
+  export_params: true
+  do_constant_folding: true
+
+tensorrt:
+  precision: "fp16"
+  max_workspace_size: 6442450944  # 6GB
+  
+  profiles:
+    - name: "default"
+      min_shapes:
+        input_features: [1, 80, 3000]      # ~30s audio
+        decoder_input_ids: [1, 1]
+      opt_shapes:
+        input_features: [4, 80, 6000]      # ~60s audio
+        decoder_input_ids: [4, 224]
+      max_shapes:
+        input_features: [8, 80, 12000]     # ~120s audio
+        decoder_input_ids: [8, 448]
+  
+  builder_optimization_level: 5
+  avg_timing_iterations: 4
+
+triton:
+  max_batch_size: 8
+  
+  inputs:
+    - name: "input_features"
+      data_type: "TYPE_FP32"
+      dims: [80, -1]  # [n_mels, time]
+    
+    - name: "decoder_input_ids"
+      data_type: "TYPE_INT64"
+      dims: [-1]
+  
+  outputs:
+    - name: "logits"
+      data_type: "TYPE_FP32"
+      dims: [-1, 51865]  # [sequence, vocab_size]
+  
+  instance_group:
+    - count: 2  # Multiple instances for ASR workloads
+      kind: "KIND_GPU"
+      gpus: [0]
+  
+  # Dynamic batching for better throughput
+  dynamic_batching:
+    preferred_batch_size: [1, 2, 4, 8]
+    max_queue_delay_microseconds: 500
+  
+  optimization:
+    priority: "PRIORITY_DEFAULT"
+    cuda:
+      graphs: true
+      busy_wait_events: false
+
+deployment:
+  validate_outputs: true
+  benchmark_iterations: 10
+  warmup_iterations: 5

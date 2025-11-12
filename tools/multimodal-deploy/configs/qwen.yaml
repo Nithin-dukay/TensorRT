@@ -1,0 +1,89 @@
+#
+# SPDX-FileCopyrightText: Copyright (c) 1993-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Configuration for Qwen Language Model Deployment
+#
+
+model:
+  name: "qwen"
+  type: "language"
+  framework: "pytorch"
+  huggingface_id: "Qwen/Qwen2-7B"
+  revision: null
+  description: "Qwen language model for text generation"
+  
+  input_names:
+    - "input_ids"
+    - "attention_mask"
+  
+  output_names:
+    - "logits"
+
+conversion:
+  opset_version: 17
+  
+  dynamic_axes:
+    input_ids: [0, 1]      # [batch, sequence]
+    attention_mask: [0, 1]
+    logits: [0, 1, 2]      # [batch, sequence, vocab]
+  
+  export_params: true
+  do_constant_folding: true
+
+tensorrt:
+  precision: "fp16"
+  max_workspace_size: 8589934592  # 8GB
+  
+  profiles:
+    - name: "default"
+      min_shapes:
+        input_ids: [1, 1]
+        attention_mask: [1, 1]
+      opt_shapes:
+        input_ids: [4, 512]
+        attention_mask: [4, 512]
+      max_shapes:
+        input_ids: [8, 2048]
+        attention_mask: [8, 2048]
+  
+  builder_optimization_level: 5
+  avg_timing_iterations: 4
+
+triton:
+  max_batch_size: 8
+  
+  inputs:
+    - name: "input_ids"
+      data_type: "TYPE_INT64"
+      dims: [-1]  # Variable sequence length
+    
+    - name: "attention_mask"
+      data_type: "TYPE_INT64"
+      dims: [-1]
+  
+  outputs:
+    - name: "logits"
+      data_type: "TYPE_FP32"
+      dims: [-1, 32000]  # [sequence, vocab_size]
+  
+  instance_group:
+    - count: 1
+      kind: "KIND_GPU"
+      gpus: [0]
+  
+  # Enable dynamic batching for better throughput
+  dynamic_batching:
+    preferred_batch_size: [1, 2, 4, 8]
+    max_queue_delay_microseconds: 100
+  
+  optimization:
+    priority: "PRIORITY_MAX"
+    cuda:
+      graphs: true
+      busy_wait_events: false
+
+deployment:
+  validate_outputs: true
+  benchmark_iterations: 10
+  warmup_iterations: 3

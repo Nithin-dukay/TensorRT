@@ -1,0 +1,181 @@
+#
+# SPDX-FileCopyrightText: Copyright (c) 1993-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Docker Compose configuration for TensorRT Multi-Modal Deployment
+#
+
+version: '3.8'
+
+services:
+  # Model conversion service
+  converter:
+    build:
+      context: .
+      dockerfile: Dockerfile.multimodal
+      target: deployment-tools
+    image: trt-multimodal:converter
+    container_name: trt-multimodal-converter
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      - MODEL_NAME=${MODEL_NAME:-flux}
+      - MODEL_CONFIG=${MODEL_CONFIG:-configs/flux.yaml}
+      - OUTPUT_DIR=/models
+      - PRECISION=${PRECISION:-fp16}
+    volumes:
+      - ./models:/models
+      - ./configs:/configs
+      - ./cache:/root/.cache
+    command: >
+      trt-multimodal-deploy
+      --model ${MODEL_NAME:-flux}
+      --config /configs/${MODEL_CONFIG:-flux.yaml}
+      --output-dir /models
+      --precision ${PRECISION:-fp16}
+      --enable-triton
+      --verbose
+    profiles:
+      - convert
+
+  # Triton Inference Server
+  triton:
+    build:
+      context: .
+      dockerfile: Dockerfile.multimodal
+      target: final
+    image: trt-multimodal:triton
+    container_name: trt-multimodal-triton
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+    ports:
+      - "8000:8000"  # HTTP
+      - "8001:8001"  # gRPC
+      - "8002:8002"  # Metrics
+    volumes:
+      - ./models:/models:ro
+      - ./logs:/logs
+    command: >
+      tritonserver
+      --model-repository=/models/triton_model_repository
+      --log-verbose=1
+      --log-info=true
+      --log-warning=true
+      --log-error=true
+      --strict-model-config=false
+      --exit-on-error=false
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/v2/health/ready"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    profiles:
+      - serve
+
+  # All-in-one service (convert + serve)
+  all-in-one:
+    build:
+      context: .
+      dockerfile: Dockerfile.multimodal
+      target: final
+    image: trt-multimodal:all-in-one
+    container_name: trt-multimodal-all-in-one
+    runtime: nvidia
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      - MODEL_NAME=${MODEL_NAME:-flux}
+      - MODEL_CONFIG=${MODEL_CONFIG:-flux.yaml}
+      - PRECISION=${PRECISION:-fp16}
+    ports:
+      - "8000:8000"
+      - "8001:8001"
+      - "8002:8002"
+    volumes:
+      - ./models:/models
+      - ./configs:/configs
+      - ./cache:/root/.cache
+      - ./logs:/logs
+    command: >
+      bash -c "
+      echo 'Starting model conversion...' &&
+      trt-multimodal-deploy
+        --model ${MODEL_NAME:-flux}
+        --config /configs/${MODEL_CONFIG:-flux.yaml}
+        --output-dir /models
+        --precision ${PRECISION:-fp16}
+        --enable-triton
+        --verbose &&
+      echo 'Starting Triton Server...' &&
+      tritonserver
+        --model-repository=/models/triton_model_repository
+        --log-verbose=1
+        --strict-model-config=false
+      "
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/v2/health/ready"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 300s
+    restart: unless-stopped
+    profiles:
+      - all
+
+  # Client example service
+  client:
+    build:
+      context: .
+      dockerfile: Dockerfile.multimodal
+      target: deployment-tools
+    image: trt-multimodal:client
+    container_name: trt-multimodal-client
+    environment:
+      - TRITON_URL=triton:8000
+    volumes:
+      - ./models:/models:ro
+      - ./examples:/examples
+    command: python /models/client_example.py
+    depends_on:
+      triton:
+        condition: service_healthy
+    profiles:
+      - client
+
+# Volumes for persistent data
+volumes:
+  models:
+    driver: local
+  cache:
+    driver: local
+  logs:
+    driver: local
+
+# Networks
+networks:
+  default:
+    name: trt-multimodal-network
+    driver: bridge
+
+# Usage:
+# 1. Convert model only:
+#    docker-compose --profile convert up converter
+#
+# 2. Serve with Triton (after conversion):
+#    docker-compose --profile serve up triton
+#
+# 3. All-in-one (convert + serve):
+#    docker-compose --profile all up all-in-one
+#
+# 4. Run client example:
+#    docker-compose --profile client up client
+#
+# Environment variables:
+#   MODEL_NAME: Model name or HuggingFace ID (default: flux)
+#   MODEL_CONFIG: Config file name (default: flux.yaml)
+#   PRECISION: Model precision fp16/fp32/int8 (default: fp16)
