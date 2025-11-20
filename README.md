@@ -124,6 +124,12 @@ For Linux platforms, we recommend that you generate a docker container for build
    ./docker/build.sh --file docker/rockylinux8.Dockerfile --tag tensorrt-rockylinux8-cuda12.9
    ```
 
+   **Example: Ubuntu 24.04 on x86-64 with cuda-13.0**
+
+   ```bash
+   ./docker/build.sh --file docker/ubuntu-24.04.Dockerfile --tag tensorrt-ubuntu24.04-cuda13.0
+   ```
+
    **Example: Ubuntu 24.04 cross-compile for Jetson (aarch64) with cuda-13.0 (JetPack SDK)**
 
    ```bash
@@ -135,6 +141,8 @@ For Linux platforms, we recommend that you generate a docker container for build
    ```bash
    ./docker/build.sh --file docker/ubuntu-24.04-aarch64.Dockerfile --tag tensorrt-aarch64-ubuntu24.04-cuda13.0
    ```
+
+   > **Note for Ubuntu 24.04 users**: Due to known issues with the Debian package repository (see [Issue #4593](https://github.com/NVIDIA/TensorRT/issues/4593)), we recommend using the Docker container or tarball installation method. See [Ubuntu 24.04 Installation Guide](documents/UBUNTU_24.04_INSTALLATION.md) for detailed instructions.
 
 2. #### Launch the TensorRT-OSS build container.
    **Example: Ubuntu 22.04 build container**
