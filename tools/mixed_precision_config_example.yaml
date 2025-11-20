@@ -1,0 +1,47 @@
+# Mixed Precision Configuration Example
+# This file demonstrates how to configure mixed precision engine building
+# for TensorRT models, particularly useful for image restoration networks
+# where some layers are sensitive to FP16 precision.
+
+# Default precision for all layers not explicitly listed
+# Options: "fp32" or "fp16"
+default_precision: fp32
+
+# List of layers to run in FP16 (for performance)
+# These should be layers you've verified are NOT sensitive to precision
+fp16_layers:
+  # Example: Convolution layers that are safe for FP16
+  - /reconstruction/main/main.2/main.2.0/conv1/Conv
+  - /reconstruction/main/main.2/main.2.1/conv1/Conv
+  - /reconstruction/main/main.2/main.2.2/conv1/Conv
+  # Add more layers here...
+
+# List of layers to explicitly keep in FP32 (for accuracy)
+# These should be layers that are sensitive to precision
+fp32_layers:
+  # Example: Layers that must stay in FP32
+  - /reconstruction/output/Conv
+  - /reconstruction/attention/MatMul
+  # Add more layers here...
+
+# Workspace size in GB (default: 4)
+workspace_size: 4
+
+# Enable TF32 precision (default: false)
+# Set to true for Ampere+ GPUs if you want TF32 acceleration
+enable_tf32: false
+
+# Precision constraint mode
+# Options: "obey", "prefer", "none"
+# - "obey": Strictly enforce layer precisions (recommended)
+# - "prefer": Prefer specified precisions but allow deviations
+# - "none": Ignore precision specifications
+precision_constraints: obey
+
+# Dynamic shape configuration (optional)
+# Uncomment and configure if your model has dynamic inputs
+# dynamic_shapes:
+#   input_name:
+#     min: [1, 3, 256, 256]
+#     opt: [1, 3, 512, 512]
+#     max: [1, 3, 1024, 1024]
