@@ -1,0 +1,115 @@
+================================================================================
+PATCH SUMMARY: Fix for GitHub Issue #4603
+================================================================================
+
+Issue: DINOv3 model conversion to TensorRT fails with shape mismatch error
+Module: ONNX Parser (TensorRT OSS)
+Error: "IIfConditionalOutputLayer inputs must have the same shape. Shapes are [2] and [1]."
+
+================================================================================
+ROOT CAUSE
+================================================================================
+
+The ONNX 'If' operator allows then/else branches to output different shapes
+(as long as they're broadcastable), but TensorRT's IIfConditionalOutputLayer
+requires both inputs to have identical shapes. The parser didn't handle this
+mismatch.
+
+================================================================================
+SOLUTION
+================================================================================
+
+Add automatic shape broadcasting in the If operator importer to ensure both
+branch outputs have compatible shapes before creating the TensorRT layer.
+
+================================================================================
+FILES MODIFIED
+================================================================================
+
+1. parsers/onnx/onnxOpImporters.cpp
+   - Function: DEFINE_BUILTIN_OP_IMPORTER(If)
+   - Lines: 3028-3029 (2 lines added)
+   - Change: Added broadcastTensors() call before conditional->addOutput()
+
+================================================================================
+DIFF
+================================================================================
+
+diff --git a/onnxOpImporters.cpp b/onnxOpImporters.cpp
+index 0971f5f..6153e01 100644
+--- a/onnxOpImporters.cpp
++++ b/onnxOpImporters.cpp
+@@ -3025,6 +3025,8 @@ DEFINE_BUILTIN_OP_IMPORTER(If)
+     {
+         auto* thenOut = &convertToTensor(thenSubgraphTensors[i], ctx);
+         auto* elseOut = &convertToTensor(elseSubgraphTensors[i], ctx);
++        // Broadcast tensors to the same shape if they differ, as IIfConditionalOutputLayer requires matching shapes
++        broadcastTensors(ctx, thenOut, elseOut);
+         auto* outputLayer = N_CHECK(conditional->addOutput(*thenOut, *elseOut));
+         ctx->registerLayer(outputLayer, std::string(conditional->getName()) + "_OutputLayer", &node);
+         graphOutputs.emplace_back(N_CHECK(outputLayer->getOutput(0)));
+
+================================================================================
+IMPACT
+================================================================================
+
+Scope: ONNX If operator only
+Compatibility: Backward compatible (no breaking changes)
+Performance: Minimal (reshape operations typically optimized away)
+Risk: Low (uses existing, well-tested broadcasting utility)
+
+================================================================================
+TESTING
+================================================================================
+
+Recommended tests:
+1. Convert DINOv3 model to TensorRT (original failing case)
+2. Run ONNX parser test suite (regression testing)
+3. Test If operators with various shape combinations
+4. Validate inference accuracy against ONNX Runtime
+
+Test model generator: test_if_shape_mismatch.py
+
+================================================================================
+DOCUMENTATION
+================================================================================
+
+Created files:
+- FIX_SUMMARY.md: Comprehensive fix documentation
+- DEVELOPER_NOTES.md: Technical details for developers
+- test_if_shape_mismatch.py: Test case generator
+- PATCH_SUMMARY.txt: This file
+
+================================================================================
+BUILD INSTRUCTIONS
+================================================================================
+
+cd /vercel/sandbox
+mkdir -p build && cd build
+cmake .. -DTRT_LIB_DIR=$TRT_LIBPATH -DTRT_OUT_DIR=`pwd`/out
+make -j$(nproc)
+
+Note: Requires TensorRT 10.7+ libraries
+
+================================================================================
+VERIFICATION
+================================================================================
+
+To verify the fix:
+
+1. Build TensorRT with the patch
+2. Convert DINOv3 model:
+   trtexec --onnx=dinov3.onnx --saveEngine=dinov3.trt
+3. Verify no shape mismatch error occurs
+4. Run inference and validate outputs
+
+================================================================================
+REFERENCES
+================================================================================
+
+- GitHub Issue: #4603
+- ONNX If Operator: https://github.com/onnx/onnx/blob/main/docs/Operators.md#If
+- TensorRT API: IIfConditionalOutputLayer documentation
+- Related code: parsers/onnx/importerUtils.cpp (broadcastTensors implementation)
+
+================================================================================
