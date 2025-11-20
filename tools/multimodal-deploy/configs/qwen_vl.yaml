@@ -1,0 +1,95 @@
+#
+# SPDX-FileCopyrightText: Copyright (c) 1993-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Configuration for Qwen-VL Multi-Modal Vision-Language Model Deployment
+
+model: "Qwen/Qwen-VL-Chat"
+model_name: "qwen_vl_chat"
+
+# Model conversion settings
+input_names:
+  - "input_ids"
+  - "attention_mask"
+  - "images"
+
+output_names:
+  - "logits"
+
+input_shapes:
+  input_ids: [1, 1024]
+  attention_mask: [1, 1024]
+  images: [1, 3, 448, 448]  # Vision encoder input
+
+# Dynamic shape profiles
+dynamic_axes:
+  input_ids:
+    0: "batch_size"
+    1: "sequence_length"
+  attention_mask:
+    0: "batch_size"
+    1: "sequence_length"
+  images:
+    0: "batch_size"
+  logits:
+    0: "batch_size"
+    1: "sequence_length"
+
+min_shapes:
+  input_ids: [1, 1]
+  attention_mask: [1, 1]
+  images: [1, 3, 448, 448]
+
+opt_shapes:
+  input_ids: [1, 512]
+  attention_mask: [1, 512]
+  images: [1, 3, 448, 448]
+
+max_shapes:
+  input_ids: [4, 1024]
+  attention_mask: [4, 1024]
+  images: [4, 3, 448, 448]
+
+# TensorRT build settings
+fp16: true
+int8: false
+workspace_size: 8192  # MB
+use_cuda_graph: true
+opset_version: 17
+
+# Triton server settings
+enable_triton: true
+max_batch_size: 0
+
+triton_inputs:
+  - name: "input_ids"
+    dtype: "int64"
+    dims: [1024]
+  - name: "attention_mask"
+    dtype: "int64"
+    dims: [1024]
+  - name: "images"
+    dtype: "float32"
+    dims: [3, 448, 448]
+
+triton_outputs:
+  - name: "logits"
+    dtype: "float32"
+    dims: [1024, 151936]  # Qwen vocab_size
+
+instance_group:
+  - count: 1
+    kind: "KIND_GPU"
+    gpus: [0]
+
+dynamic_batching:
+  preferred_batch_size: [1, 2, 4]
+  max_queue_delay_microseconds: 100
+
+optimization:
+  cuda:
+    graphs: true
+
+# Deployment settings
+work_dir: "./workspace/qwen_vl"
+validate: true

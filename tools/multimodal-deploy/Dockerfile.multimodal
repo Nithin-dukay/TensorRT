@@ -1,0 +1,124 @@
+#
+# SPDX-FileCopyrightText: Copyright (c) 1993-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+# Multi-stage Dockerfile for TensorRT + Triton Server Multi-Modal Deployment
+
+ARG CUDA_VERSION=12.9.0
+ARG TRITON_VERSION=24.07
+
+# Stage 1: TensorRT Build Environment
+FROM nvidia/cuda:${CUDA_VERSION}-devel-ubuntu22.04 AS tensorrt-builder
+
+LABEL maintainer="NVIDIA CORPORATION"
+LABEL description="TensorRT Multi-Modal Model Deployment Environment"
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV TRT_VERSION=10.13.3.9
+ENV CUDA_MODULE_LOADING=LAZY
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    software-properties-common \
+    wget \
+    git \
+    pkg-config \
+    build-essential \
+    libssl-dev \
+    libcurl4-openssl-dev \
+    python3 \
+    python3-pip \
+    python3-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create symbolic links for python
+RUN ln -sf /usr/bin/python3 /usr/bin/python && \
+    ln -sf /usr/bin/pip3 /usr/bin/pip
+
+# Upgrade pip
+RUN pip install --upgrade pip setuptools wheel
+
+# Install TensorRT
+RUN if [ "${CUDA_VERSION:0:2}" = "12" ]; then \
+    wget -q https://developer.nvidia.com/downloads/compute/machine-learning/tensorrt/10.13.3/tars/TensorRT-10.13.3.9.Linux.x86_64-gnu.cuda-12.9.tar.gz && \
+    tar -xzf TensorRT-10.13.3.9.Linux.x86_64-gnu.cuda-12.9.tar.gz && \
+    cp -a TensorRT-10.13.3.9/lib/*.so* /usr/lib/x86_64-linux-gnu/ && \
+    pip install TensorRT-10.13.3.9/python/tensorrt-*-cp310-none-linux_x86_64.whl && \
+    rm -rf TensorRT-10.13.3.9* ;\
+    fi
+
+# Install PyTorch (CPU version for model loading, GPU inference via TRT)
+RUN pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+
+# Install deployment tool dependencies
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install -r /tmp/requirements.txt
+
+# Install additional tools
+RUN pip install polygraphy --extra-index-url https://pypi.ngc.nvidia.com
+
+# Set environment variables
+ENV TRT_LIBPATH=/usr/lib/x86_64-linux-gnu
+ENV LD_LIBRARY_PATH="${LD_LIBRARY_PATH}:${TRT_LIBPATH}"
+ENV PATH="${PATH}:/usr/local/bin"
+
+# Stage 2: Combined TensorRT + Triton Server
+FROM nvcr.io/nvidia/tritonserver:${TRITON_VERSION}-py3 AS deployment
+
+LABEL maintainer="NVIDIA CORPORATION"
+LABEL description="TensorRT + Triton Server Multi-Modal Deployment"
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Install additional dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3-pip \
+    git \
+    wget \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy TensorRT tools and libraries from builder
+COPY --from=tensorrt-builder /usr/lib/x86_64-linux-gnu/libnv* /usr/lib/x86_64-linux-gnu/
+COPY --from=tensorrt-builder /usr/local/lib/python3.10/dist-packages /usr/local/lib/python3.10/dist-packages
+
+# Install deployment tool
+COPY requirements.txt /opt/multimodal-deploy/requirements.txt
+RUN pip install -r /opt/multimodal-deploy/requirements.txt
+
+COPY src/ /opt/multimodal-deploy/src/
+COPY trt_multimodal_deploy.py /opt/multimodal-deploy/
+COPY configs/ /opt/multimodal-deploy/configs/
+COPY examples/ /opt/multimodal-deploy/examples/
+
+# Make CLI tool accessible
+RUN chmod +x /opt/multimodal-deploy/trt_multimodal_deploy.py && \
+    ln -s /opt/multimodal-deploy/trt_multimodal_deploy.py /usr/local/bin/trt-multimodal-deploy
+
+# Create workspace directories
+RUN mkdir -p /workspace/models /workspace/onnx /workspace/engines /workspace/model_repository
+
+# Set working directory
+WORKDIR /workspace
+
+# Environment variables
+ENV PYTHONPATH="/opt/multimodal-deploy:${PYTHONPATH}"
+ENV LD_LIBRARY_PATH="${LD_LIBRARY_PATH}:/usr/lib/x86_64-linux-gnu"
+
+# Expose Triton ports
+EXPOSE 8000 8001 8002
+
+# Default command shows help
+CMD ["trt-multimodal-deploy", "--help"]

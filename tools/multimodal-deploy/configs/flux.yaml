@@ -1,0 +1,94 @@
+#
+# SPDX-FileCopyrightText: Copyright (c) 1993-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Configuration for FLUX.1 Diffusion Model Deployment
+
+model: "black-forest-labs/FLUX.1-dev"
+revision: "357b94aee9d50ec88e5e6dd9550fd7f957cb1baa"
+model_name: "flux_dev"
+
+# Model conversion settings
+input_names:
+  - "latent"
+  - "prompt_embeds"
+  - "timestep"
+
+output_names:
+  - "sample"
+
+input_shapes:
+  latent: [1, 4, 64, 64]
+  prompt_embeds: [1, 77, 768]
+  timestep: [1]
+
+# Dynamic shape profiles for variable batch sizes and resolutions
+dynamic_axes:
+  latent:
+    0: "batch_size"
+    2: "height"
+    3: "width"
+  prompt_embeds:
+    0: "batch_size"
+    1: "sequence_length"
+  sample:
+    0: "batch_size"
+
+min_shapes:
+  latent: [1, 4, 32, 32]
+  prompt_embeds: [1, 77, 768]
+  timestep: [1]
+
+opt_shapes:
+  latent: [1, 4, 64, 64]
+  prompt_embeds: [1, 77, 768]
+  timestep: [1]
+
+max_shapes:
+  latent: [4, 4, 128, 128]
+  prompt_embeds: [4, 77, 768]
+  timestep: [4]
+
+# TensorRT build settings
+fp16: true
+int8: false
+workspace_size: 8192  # MB
+use_cuda_graph: true
+opset_version: 17
+
+# Triton server settings
+enable_triton: true
+max_batch_size: 0  # Dynamic batching
+
+triton_inputs:
+  - name: "latent"
+    dtype: "float32"
+    dims: [4, 64, 64]
+  - name: "prompt_embeds"
+    dtype: "float32"
+    dims: [77, 768]
+  - name: "timestep"
+    dtype: "float32"
+    dims: [1]
+
+triton_outputs:
+  - name: "sample"
+    dtype: "float32"
+    dims: [4, 64, 64]
+
+instance_group:
+  - count: 1
+    kind: "KIND_GPU"
+    gpus: [0]
+
+dynamic_batching:
+  preferred_batch_size: [1, 2, 4]
+  max_queue_delay_microseconds: 100
+
+optimization:
+  cuda:
+    graphs: true
+
+# Deployment settings
+work_dir: "./workspace/flux"
+validate: true

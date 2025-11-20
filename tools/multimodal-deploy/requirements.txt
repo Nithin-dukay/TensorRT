@@ -1,0 +1,35 @@
+# TensorRT Multi-Modal Deployment Tool Requirements
+# SPDX-FileCopyrightText: Copyright (c) 1993-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Core dependencies
+tensorrt>=10.0.0
+onnx>=1.14.0
+onnxruntime>=1.16.0
+numpy>=1.24.0
+pyyaml>=6.0
+click>=8.1.0
+colorama>=0.4.6
+tqdm>=4.65.0
+
+# Model loading and conversion
+torch>=2.0.0
+transformers>=4.35.0
+huggingface-hub>=0.19.0
+safetensors>=0.4.0
+
+# Triton client for validation
+tritonclient[all]>=2.40.0
+
+# Image processing (for vision models)
+Pillow>=10.0.0
+opencv-python>=4.8.0
+
+# Audio processing (for audio models)
+librosa>=0.10.0
+soundfile>=0.12.0
+
+# Utilities
+requests>=2.31.0
+packaging>=23.0
+psutil>=5.9.0
