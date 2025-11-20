@@ -70,6 +70,23 @@ public:
         uint32_t blockDimY, uint32_t blockDimZ, uint32_t sharedMemBytes, CUstream hStream, void** kernelParams,
         void** extra) const;
 
+    CUresult cuInit(uint32_t flags) const;
+
+    CUresult cuCtxGetCurrent(CUcontext* pctx) const;
+
+    CUresult cuCtxSetCurrent(CUcontext ctx) const;
+
+    CUresult cuDeviceGet(CUdevice* device, int32_t ordinal) const;
+
+    CUresult cuDevicePrimaryCtxRetain(CUcontext* pctx, CUdevice dev) const;
+
+    CUresult cuDevicePrimaryCtxRelease(CUdevice dev) const;
+
+    //! Ensures CUDA Driver API is initialized and a valid context exists for the current device.
+    //! This should be called before any Driver API operations like cuModuleLoadData.
+    //! \return CUDA_SUCCESS if successful, error code otherwise
+    CUresult ensureContextForDevice(int32_t deviceId) const;
+
 private:
     void* handle;
     CUresult (*_cuGetErrorName)(CUresult, char const**);
@@ -88,6 +105,12 @@ private:
     CUresult (*_cuLaunchKernel)(CUfunction f, uint32_t gridDimX, uint32_t gridDimY, uint32_t gridDimZ,
         uint32_t blockDimX, uint32_t blockDimY, uint32_t blockDimZ, uint32_t sharedMemBytes, CUstream hStream,
         void** kernelParams, void** extra);
+    CUresult (*_cuInit)(uint32_t);
+    CUresult (*_cuCtxGetCurrent)(CUcontext*);
+    CUresult (*_cuCtxSetCurrent)(CUcontext);
+    CUresult (*_cuDeviceGet)(CUdevice*, int32_t);
+    CUresult (*_cuDevicePrimaryCtxRetain)(CUcontext*, CUdevice);
+    CUresult (*_cuDevicePrimaryCtxRelease)(CUdevice);
 };
 
 inline void cuErrCheck_(CUresult stat, CUDADriverWrapper const& wrap, char const* file, int32_t line)

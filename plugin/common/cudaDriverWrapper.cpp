@@ -62,6 +62,12 @@ CUDADriverWrapper::CUDADriverWrapper()
     *(void**) (&_cuLinkAddData) = load_sym(handle, "cuLinkAddData_v2");
     *(void**) (&_cuLaunchCooperativeKernel) = load_sym(handle, "cuLaunchCooperativeKernel");
     *(void**) (&_cuLaunchKernel) = load_sym(handle, "cuLaunchKernel");
+    *(void**) (&_cuInit) = load_sym(handle, "cuInit");
+    *(void**) (&_cuCtxGetCurrent) = load_sym(handle, "cuCtxGetCurrent");
+    *(void**) (&_cuCtxSetCurrent) = load_sym(handle, "cuCtxSetCurrent");
+    *(void**) (&_cuDeviceGet) = load_sym(handle, "cuDeviceGet");
+    *(void**) (&_cuDevicePrimaryCtxRetain) = load_sym(handle, "cuDevicePrimaryCtxRetain");
+    *(void**) (&_cuDevicePrimaryCtxRelease) = load_sym(handle, "cuDevicePrimaryCtxRelease_v2");
 }
 
 CUDADriverWrapper::~CUDADriverWrapper()
@@ -136,4 +142,80 @@ CUresult CUDADriverWrapper::cuLaunchKernel(CUfunction f, uint32_t gridDimX, uint
 {
     return (*_cuLaunchKernel)(
         f, gridDimX, gridDimY, gridDimZ, blockDimX, blockDimY, blockDimZ, sharedMemBytes, hStream, kernelParams, extra);
+}
+
+CUresult CUDADriverWrapper::cuInit(uint32_t flags) const
+{
+    return (*_cuInit)(flags);
+}
+
+CUresult CUDADriverWrapper::cuCtxGetCurrent(CUcontext* pctx) const
+{
+    return (*_cuCtxGetCurrent)(pctx);
+}
+
+CUresult CUDADriverWrapper::cuCtxSetCurrent(CUcontext ctx) const
+{
+    return (*_cuCtxSetCurrent)(ctx);
+}
+
+CUresult CUDADriverWrapper::cuDeviceGet(CUdevice* device, int32_t ordinal) const
+{
+    return (*_cuDeviceGet)(device, ordinal);
+}
+
+CUresult CUDADriverWrapper::cuDevicePrimaryCtxRetain(CUcontext* pctx, CUdevice dev) const
+{
+    return (*_cuDevicePrimaryCtxRetain)(pctx, dev);
+}
+
+CUresult CUDADriverWrapper::cuDevicePrimaryCtxRelease(CUdevice dev) const
+{
+    return (*_cuDevicePrimaryCtxRelease)(dev);
+}
+
+CUresult CUDADriverWrapper::ensureContextForDevice(int32_t deviceId) const
+{
+    // Step 1: Initialize CUDA Driver API (safe to call multiple times)
+    CUresult result = cuInit(0);
+    if (result != CUDA_SUCCESS)
+    {
+        return result;
+    }
+
+    // Step 2: Check if a context already exists
+    CUcontext currentContext = nullptr;
+    result = cuCtxGetCurrent(&currentContext);
+    if (result != CUDA_SUCCESS)
+    {
+        return result;
+    }
+
+    // Step 3: If no context exists, establish the primary context for the device
+    if (currentContext == nullptr)
+    {
+        CUdevice cuDevice;
+        result = cuDeviceGet(&cuDevice, deviceId);
+        if (result != CUDA_SUCCESS)
+        {
+            return result;
+        }
+
+        CUcontext primaryContext;
+        result = cuDevicePrimaryCtxRetain(&primaryContext, cuDevice);
+        if (result != CUDA_SUCCESS)
+        {
+            return result;
+        }
+
+        result = cuCtxSetCurrent(primaryContext);
+        if (result != CUDA_SUCCESS)
+        {
+            // Clean up: release the context we just retained
+            cuDevicePrimaryCtxRelease(cuDevice);
+            return result;
+        }
+    }
+
+    return CUDA_SUCCESS;
 }
