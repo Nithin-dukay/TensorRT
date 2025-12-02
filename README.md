@@ -24,9 +24,16 @@ pip install tensorrt
 
 You can skip the **Build** section to enjoy TensorRT with Python.
 
+> **📖 New to TensorRT?** Check out our comprehensive [**TensorRT Installation Guide**](documents/TENSORRT_INSTALLATION_GUIDE.md) for step-by-step instructions on setting up TensorRT with ONNX support on NVIDIA hardware (SM 7.5+). The guide covers pip installation, Docker setup, building from source, and troubleshooting common issues.
+
 # Build
 
 ## Prerequisites
+
+> **💡 Quick Start:** Use our [system compatibility checker](tools/check_system_compatibility.py) to verify your system meets all requirements:
+> ```bash
+> python3 tools/check_system_compatibility.py
+> ```
 
 To build the TensorRT-OSS components, you will first need the following software packages.
 
