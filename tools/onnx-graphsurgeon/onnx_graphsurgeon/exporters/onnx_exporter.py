@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from typing import List, Sequence, Union
 
+import ml_dtypes
 import numpy as np
 import onnx
 import onnx.numpy_helper
@@ -122,21 +123,23 @@ def update_import_domains(graph):
 
 
 class NumpyArrayConverter(object):
-    def __init__(self, container, scalar_converter):
-        self.func = np.vectorize(scalar_converter, otypes=[container])
+    def __init__(self, ml_dtype, container_dtype):
+        self.ml_dtype = ml_dtype
+        self.container_dtype = container_dtype
 
     def __call__(self, arr):
-        return self.func(arr)
+        # Convert float32 array to ml_dtype, then view as container dtype for raw bytes
+        return arr.astype(self.ml_dtype).view(self.container_dtype)
 
 
 _NUMPY_ARRAY_CONVERTERS = {
     onnx.TensorProto.BFLOAT16: NumpyArrayConverter(
-        np.uint16, onnx.helper.float32_to_bfloat16
+        ml_dtypes.bfloat16, np.uint16
     ),
     # FP8 in TensorRT supports negative zeros, no infinities
     # See https://onnx.ai/onnx/technical/float8.html#papers
     onnx.TensorProto.FLOAT8E4M3FN: NumpyArrayConverter(
-        np.uint8, lambda x: onnx.helper.float32_to_float8e4m3(x, fn=True, uz=False)
+        ml_dtypes.float8_e4m3fn, np.uint8
     ),
 }
 
