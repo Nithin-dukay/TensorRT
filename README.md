@@ -13,16 +13,34 @@ Need enterprise support? NVIDIA global support is available for TensorRT with th
 
 Join the [TensorRT and Triton community](https://www.nvidia.com/en-us/deep-learning-ai/triton-tensorrt-newsletter/) and stay current on the latest product updates, bug fixes, content, best practices, and more.
 
-# Prebuilt TensorRT Python Package
+## 🚀 Quick Start
 
-We provide the TensorRT Python package for an easy installation. \
+### New to TensorRT?
+
+**📖 [Complete Installation Guide with ONNX Support](docs/TENSORRT_INSTALLATION_GUIDE.md)**
+
+This comprehensive guide covers:
+- System requirements verification (NVIDIA GPU with SM 7.5+)
+- Multiple installation methods (pip, Docker, source build)
+- ONNX parser setup and usage
+- Troubleshooting common issues
+
+**🔍 Check System Compatibility:**
+
+```bash
+python3 tools/check_system_compatibility.py
+```
+
+### Prebuilt TensorRT Python Package
+
+We provide the TensorRT Python package for an easy installation (includes ONNX parser). \
 To install:
 
 ```bash
 pip install tensorrt
 ```
 
-You can skip the **Build** section to enjoy TensorRT with Python.
+You can skip the **Build** section to enjoy TensorRT with Python and ONNX support.
 
 # Build
 
