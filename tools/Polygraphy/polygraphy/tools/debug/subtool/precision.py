@@ -15,6 +15,7 @@
 # limitations under the License.
 #
 
+import json
 import math
 
 from polygraphy import mod
@@ -35,6 +36,7 @@ class BaseMarker:
         self.good = (
             max_layers + 1
         )  # Pretend marking all the layers gives us good accuracy.
+        self.layer_info_list = []  # Store layer information for detailed output
 
     def select_layers(self):
         if self.direction == "forward":
@@ -48,11 +50,33 @@ class BaseMarker:
             )
             return range(self.max_layers - self.num_layers_to_mark, self.max_layers)
 
-    def success_message(self):
+    def success_message(self, layer_info_list=None, save_path=None):
         which_layers = "first" if self.direction == "forward" else "last"
         G_LOGGER.finish(
             f"To achieve acceptable accuracy, try running the {which_layers} {self.good} layer(s) in higher precision"
         )
+        
+        # Display detailed layer information
+        if layer_info_list:
+            indices = list(range(0, self.good) if self.direction == "forward" else range(self.max_layers - self.good, self.max_layers))
+            layers_to_show = [layer_info_list[i] for i in indices if i < len(layer_info_list)]
+            
+            # Show first 10 layers as examples
+            num_to_display = min(10, len(layers_to_show))
+            if layers_to_show:
+                G_LOGGER.info(f"\nLayers that need higher precision (showing first {num_to_display} of {len(layers_to_show)}):")
+                for i, layer_info in enumerate(layers_to_show[:num_to_display]):
+                    G_LOGGER.info(
+                        f"  [{layer_info['index']}] {layer_info['name']} | Type: {layer_info['type']} | "
+                        f"Inputs: {', '.join(layer_info['input_names'][:2])}{'...' if len(layer_info['input_names']) > 2 else ''}"
+                    )
+                
+                if len(layers_to_show) > num_to_display:
+                    G_LOGGER.info(f"  ... and {len(layers_to_show) - num_to_display} more layer(s)")
+        
+        if save_path:
+            G_LOGGER.info(f"\nDetailed layer information has been saved to: {save_path}")
+            G_LOGGER.info("Use this file to identify the exact ONNX nodes that need higher precision.")
 
 
 class BisectMarker(BaseMarker):
@@ -60,7 +84,7 @@ class BisectMarker(BaseMarker):
         super().__init__(max_layers, direction, max_layers)
         self.bad = 0
 
-    def step(self, success):
+    def step(self, success, layer_info_list=None, save_path=None):
         if success:
             self.good = self.num_layers_to_mark
             # On successes, we want num_layers_to_mark to go closer to self.bad
@@ -84,7 +108,7 @@ class BisectMarker(BaseMarker):
                     "Could not find a configuration that satisfied accuracy requirements."
                 )
             else:
-                self.success_message()
+                self.success_message(layer_info_list, save_path)
             return True
 
         if self.num_layers_to_mark > self.max_layers:
@@ -103,13 +127,13 @@ class LinearMarker(BaseMarker):
     def __init__(self, max_layers, direction) -> None:
         super().__init__(max_layers, direction, 0)
 
-    def step(self, success):
+    def step(self, success, layer_info_list=None, save_path=None):
         if success:
             self.good = self.num_layers_to_mark
         self.num_layers_to_mark += 1
 
         if success:
-            self.success_message()
+            self.success_message(layer_info_list, save_path)
             return True
 
         if self.num_layers_to_mark > self.max_layers:
@@ -166,11 +190,20 @@ class Precision(BaseCheckerSubtool):
             choices=["float32", "float16"],
             default="float32",
         )
+        parser.add_argument(
+            "--save-layer-info",
+            help="Path to save detailed layer information as JSON. "
+            "This file will contain layer names, types, and tensor information to help identify "
+            "which ONNX nodes correspond to the layers that need higher precision",
+            type=str,
+            default=None,
+        )
 
     def setup(self, args, network):
         self.precision = {"float32": trt.float32, "float16": trt.float16}[
             args.precision
         ]
+        self.save_layer_info_path = args.save_layer_info
 
         if self.precision == trt.float16 and not self.arg_groups[TrtConfigArgs].fp16:
             G_LOGGER.critical(
@@ -212,6 +245,75 @@ class Precision(BaseCheckerSubtool):
         for index, layer in enumerate(network):
             if layer.precision_is_set:
                 self.original_precisions[index] = layer.precision
+        
+        # Extract and store layer information for all layers
+        self.layer_info_list = self._extract_layer_info(network)
+        
+        # Save layer information if requested
+        if self.save_layer_info_path:
+            self._save_layer_info(self.layer_info_list, self.save_layer_info_path)
+            G_LOGGER.info(f"Layer information saved to: {self.save_layer_info_path}")
+
+    def _extract_layer_info(self, network):
+        """Extract detailed information about all layers in the network."""
+        layer_info_list = []
+        
+        for index in range(network.num_layers):
+            layer = network.get_layer(index)
+            
+            # Get input tensor information
+            input_names = []
+            input_shapes = []
+            input_dtypes = []
+            for i in range(layer.num_inputs):
+                inp = layer.get_input(i)
+                if inp is not None:
+                    input_names.append(inp.name)
+                    input_shapes.append(str(inp.shape))
+                    input_dtypes.append(str(inp.dtype))
+            
+            # Get output tensor information
+            output_names = []
+            output_shapes = []
+            output_dtypes = []
+            for i in range(layer.num_outputs):
+                out = layer.get_output(i)
+                if out is not None:
+                    output_names.append(out.name)
+                    output_shapes.append(str(out.shape))
+                    output_dtypes.append(str(out.dtype))
+            
+            layer_info = {
+                "index": index,
+                "name": layer.name,
+                "type": str(layer.type),
+                "input_names": input_names,
+                "input_shapes": input_shapes,
+                "input_dtypes": input_dtypes,
+                "output_names": output_names,
+                "output_shapes": output_shapes,
+                "output_dtypes": output_dtypes,
+            }
+            
+            layer_info_list.append(layer_info)
+        
+        return layer_info_list
+    
+    def _save_layer_info(self, layer_info_list, save_path):
+        """Save layer information to a JSON file."""
+        try:
+            output_data = {
+                "total_layers": len(layer_info_list),
+                "layers": layer_info_list,
+                "usage_note": "Use the 'index' field to identify layers. The 'name' field often corresponds to ONNX node names."
+            }
+            
+            with open(save_path, 'w') as f:
+                json.dump(output_data, f, indent=2)
+            
+            G_LOGGER.verbose(f"Successfully saved layer information to {save_path}")
+        except Exception as e:
+            G_LOGGER.warning(f"Failed to save layer information: {e}")
 
     def mark_layers(self, network, indices):
         EXCLUDE_LAYER_NAMES = ["CONSTANT"]
@@ -264,7 +366,7 @@ class Precision(BaseCheckerSubtool):
         self.mark_layers(network, indices)
 
     def step(self, success):
-        return self.layer_marker.step(success)
+        return self.layer_marker.step(success, self.layer_info_list, self.save_layer_info_path)
 
     def remaining(self):
         return self.layer_marker.remaining()
