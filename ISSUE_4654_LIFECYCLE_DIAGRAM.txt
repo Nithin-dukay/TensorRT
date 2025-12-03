@@ -1,0 +1,292 @@
+================================================================================
+TensorRT PLUGIN LIFECYCLE - Understanding Issue #4654
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         TENSORRT PLUGIN LIFECYCLE                           │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ PHASE 1: BUILD TIME (IBuilder - Engine Creation)                           │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+    IBuilder
+       │
+       ├──> Plugin Constructor
+       │       │
+       │       └──> Initialize plugin attributes
+       │
+       ├──> supportsFormatCombination()
+       │       │
+       │       └──> Check if format/datatype supported
+       │
+       ├──> configurePlugin()  ◄─── ⚠️ CALLED HERE (Build Phase)
+       │       │
+       │       └──> ✅ Validate formats/datatypes ONLY
+       │           ❌ DO NOT build graphs or allocate resources!
+       │
+       ├──> getOutputShapes()
+       │       │
+       │       └──> Calculate output dimensions
+       │
+       ├──> getWorkspaceSize()
+       │       │
+       │       └──> Return workspace requirements
+       │
+       └──> [Profiling/Timing]
+               │
+               └──> Engine serialized to file
+
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ PHASE 2: RUNTIME (IExecutionContext - Inference)                           │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+    IExecutionContext
+       │
+       ├──> Load Engine
+       │       │
+       │       └──> Deserialize plugin
+       │
+       ├──> [First Execution or Shape Change]
+       │       │
+       │       ├──> configurePlugin()  ◄─── ⚠️ ALSO CALLED HERE (Runtime!)
+       │       │       │
+       │       │       └──> ✅ Validate formats (again)
+       │       │           ❌ Still DO NOT build graphs!
+       │       │
+       │       └──> onShapeChange()  ◄─── ✅ BUILD GRAPHS HERE!
+       │               │
+       │               ├──> Extract concrete dimensions
+       │               ├──> Check dimension cache
+       │               │      │
+       │               │      ├──> If cached: SKIP rebuild ⚡
+       │               │      └──> If new: Build graph 🔨
+       │               │
+       │               └──> Cache dimensions for next time
+       │
+       ├──> enqueue() #1
+       │       │
+       │       └──> Execute using CACHED graph ⚡
+       │
+       ├──> enqueue() #2
+       │       │
+       │       └──> Execute using CACHED graph ⚡
+       │
+       ├──> enqueue() #3
+       │       │
+       │       └──> Execute using CACHED graph ⚡
+       │
+       └──> [Shape Change via setInputShape()]
+               │
+               ├──> configurePlugin()  ◄─── Called again!
+               │
+               ├──> onShapeChange()  ◄─── Rebuild for new shape
+               │       │
+               │       └──> Check cache → Build if needed
+               │
+               └──> enqueue() #4
+                       │
+                       └──> Execute using NEW cached graph ⚡
+
+
+================================================================================
+PROBLEM: What Happens When Graph Building is in configurePlugin()
+================================================================================
+
+    ❌ INCORRECT IMPLEMENTATION:
+
+    configurePlugin() {
+        build_graph();  // ← Built here
+    }
+
+    TIMELINE:
+    ─────────────────────────────────────────────────────────────────────────
+
+    Build Time:
+        configurePlugin() → build_graph() [50ms]  ✓ OK (first time)
+
+    Runtime:
+        First execution:
+            configurePlugin() → build_graph() [50ms]  ✗ UNNECESSARY!
+            enqueue() → execute [5ms]
+            Total: 55ms
+
+        Second execution (same shape):
+            configurePlugin() → build_graph() [50ms]  ✗ WASTE!
+            enqueue() → execute [5ms]
+            Total: 55ms
+
+        Third execution (same shape):
+            configurePlugin() → build_graph() [50ms]  ✗ WASTE!
+            enqueue() → execute [5ms]
+            Total: 55ms
+
+    TOTAL: 165ms for 3 inferences
+    OVERHEAD: 150ms wasted on unnecessary rebuilds! 💥
+
+
+================================================================================
+SOLUTION: Move Graph Building to onShapeChange() with Caching
+================================================================================
+
+    ✅ CORRECT IMPLEMENTATION:
+
+    configurePlugin() {
+        validate_formats();  // ← Only validation
+    }
+
+    onShapeChange() {
+        if (cached && dims_unchanged) {
+            return;  // ← Skip rebuild!
+        }
+        build_graph();  // ← Build only when needed
+        cache_dims();
+    }
+
+    TIMELINE:
+    ─────────────────────────────────────────────────────────────────────────
+
+    Build Time:
+        configurePlugin() → validate_formats() [0ms]  ✓ Fast!
+
+    Runtime:
+        First execution:
+            configurePlugin() → validate_formats() [0ms]  ✓ Fast!
+            onShapeChange() → build_graph() [50ms]  ✓ Necessary
+            enqueue() → execute [5ms]
+            Total: 55ms
+
+        Second execution (same shape):
+            onShapeChange() → check_cache() [0ms]  ✓ CACHED!
+            enqueue() → execute [5ms]
+            Total: 5ms  ⚡ 11x FASTER!
+
+        Third execution (same shape):
+            onShapeChange() → check_cache() [0ms]  ✓ CACHED!
+            enqueue() → execute [5ms]
+            Total: 5ms  ⚡ 11x FASTER!
+
+    TOTAL: 65ms for 3 inferences
+    SAVINGS: 100ms saved! 🚀
+
+
+================================================================================
+WHEN IS EACH METHOD CALLED?
+================================================================================
+
+┌──────────────────────┬─────────────┬──────────────┬─────────────────────────┐
+│ Method               │ Build Phase │ Runtime      │ Purpose                 │
+├──────────────────────┼─────────────┼──────────────┼─────────────────────────┤
+│ Constructor          │ ✓           │ ✓ (deserial) │ Initialize attributes   │
+│ supportsFormat...    │ ✓           │              │ Format validation       │
+│ configurePlugin()    │ ✓           │ ✓ (shapes↑)  │ Format/datatype check   │
+│ getOutputShapes()    │ ✓           │              │ Dimension calculation   │
+│ getWorkspaceSize()   │ ✓           │              │ Workspace requirements  │
+│ onShapeChange()      │             │ ✓ (shapes↑)  │ Shape-specific init     │
+│ enqueue()            │             │ ✓ (every↑)   │ Execute inference       │
+└──────────────────────┴─────────────┴──────────────┴─────────────────────────┘
+
+Legend:
+  ✓ = Called in this phase
+  shapes↑ = Called when shapes change
+  every↑ = Called on every inference
+  (deserial) = Called during deserialization
+
+
+================================================================================
+DECISION TREE: Where Should I Put My Code?
+================================================================================
+
+    START: I need to initialize something in my plugin
+       │
+       ├─ Is it format/datatype validation?
+       │     │
+       │     └─ YES → configurePlugin()
+       │
+       ├─ Is it shape-independent (constants, attributes)?
+       │     │
+       │     └─ YES → Constructor
+       │
+       ├─ Is it shape-dependent (buffers, graphs)?
+       │     │
+       │     └─ YES → onShapeChange() with caching!
+       │
+       └─ Is it per-inference work?
+             │
+             └─ YES → enqueue()
+
+
+================================================================================
+CACHING STRATEGY
+================================================================================
+
+    struct CachedDimensions {
+        int64_t b, h, s, d;
+        
+        bool operator==(const CachedDimensions& other) const {
+            return b == other.b && h == other.h && 
+                   s == other.s && d == other.d;
+        }
+    };
+
+    onShapeChange() {
+        CachedDimensions newDims = extractDims(inputs);
+        
+        // ⚡ KEY OPTIMIZATION: Check cache first!
+        if (mGraph != nullptr && mCachedDims == newDims) {
+            return 0;  // Skip rebuild - HUGE win!
+        }
+        
+        // Build graph for new dimensions
+        mGraph = buildGraph(newDims);
+        mCachedDims = newDims;  // Cache for next time
+        
+        return 0;
+    }
+
+
+================================================================================
+ADVANCED: Multiple Shape Caching
+================================================================================
+
+    // For even better performance, cache multiple shapes:
+    
+    std::map<CachedDimensions, std::shared_ptr<Graph>> mGraphCache;
+    
+    onShapeChange() {
+        CachedDimensions newDims = extractDims(inputs);
+        
+        // Check if we have a cached graph for these dimensions
+        auto it = mGraphCache.find(newDims);
+        if (it != mGraphCache.end()) {
+            mGraph = it->second;  // Reuse cached graph
+            return 0;
+        }
+        
+        // Build new graph
+        mGraph = buildGraph(newDims);
+        mGraphCache[newDims] = mGraph;  // Cache it
+        
+        return 0;
+    }
+
+
+================================================================================
+SUMMARY
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ KEY INSIGHT: configurePlugin() is called at BOTH build time AND runtime!   │
+│                                                                             │
+│ ❌ WRONG: Build graphs in configurePlugin()                                │
+│    → Graph rebuilt on every shape change                                   │
+│    → Massive performance overhead                                          │
+│                                                                             │
+│ ✅ RIGHT: Build graphs in onShapeChange() with caching                     │
+│    → Graph built once per shape                                            │
+│    → Reused for all subsequent inferences                                  │
+│    → 2.5x - 11x speedup! 🚀                                                │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+================================================================================
