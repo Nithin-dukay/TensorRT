@@ -1,0 +1,62 @@
+========================================
+Testing Issue #4654 Solution
+========================================
+=== Plugin Created ===
+
+[Test 1] Build phase - first call with shape [2, 8, 128, 64]
+
+--- configurePlugin() called ---
+Shape: [2, 8, 128, 64]
+✓ First initialization - building graph
+  >> Building CUDNN graph (expensive operation)...
+  >> Graph built successfully (build count: 1)
+
+[Test 2] Execution phase - same shape [2, 8, 128, 64]
+(Simulating IExecutionContext calling configurePlugin)
+
+--- configurePlugin() called ---
+Shape: [2, 8, 128, 64]
+✗ Shape unchanged - SKIPPING graph rebuild (optimization working!)
+
+[Test 3] Execution phase - same shape again [2, 8, 128, 64]
+(Simulating another inference with same shape)
+
+--- configurePlugin() called ---
+Shape: [2, 8, 128, 64]
+✗ Shape unchanged - SKIPPING graph rebuild (optimization working!)
+
+[Test 4] Execution phase - different batch size [4, 8, 128, 64]
+(Simulating setInputShape with different batch)
+
+--- configurePlugin() called ---
+Shape: [4, 8, 128, 64]
+✓ Shape changed - rebuilding graph
+  >> Building CUDNN graph (expensive operation)...
+  >> Graph built successfully (build count: 2)
+
+[Test 5] Execution phase - back to original shape [2, 8, 128, 64]
+
+--- configurePlugin() called ---
+Shape: [2, 8, 128, 64]
+✓ Shape changed - rebuilding graph
+  >> Building CUDNN graph (expensive operation)...
+  >> Graph built successfully (build count: 3)
+
+[Test 6] Execution phase - same shape [2, 8, 128, 64]
+
+--- configurePlugin() called ---
+Shape: [2, 8, 128, 64]
+✗ Shape unchanged - SKIPPING graph rebuild (optimization working!)
+
+========================================
+Test Results
+========================================
+Total configurePlugin() calls: 6
+Total graph builds: 3
+
+✓ SUCCESS: Graph was built only when necessary!
+  - Build 1: First initialization
+  - Build 2: Shape changed (batch 2->4)
+  - Build 3: Shape changed (batch 4->2)
+
+The optimization is working correctly!
