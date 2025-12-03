@@ -129,14 +129,36 @@ class NumpyArrayConverter(object):
         return self.func(arr)
 
 
+# Compatibility layer for ONNX 1.20.0+
+# In ONNX 1.20.0, dtype conversion functions were moved from onnx.helper to onnx.numpy_helper
+def _get_float32_to_bfloat16():
+    """Get the float32_to_bfloat16 conversion function from the appropriate module."""
+    if hasattr(onnx.helper, 'float32_to_bfloat16'):
+        return onnx.helper.float32_to_bfloat16
+    elif hasattr(onnx.numpy_helper, 'float32_to_bfloat16'):
+        return onnx.numpy_helper.float32_to_bfloat16
+    else:
+        raise AttributeError("float32_to_bfloat16 not found in onnx.helper or onnx.numpy_helper")
+
+
+def _get_float32_to_float8e4m3():
+    """Get the float32_to_float8e4m3 conversion function from the appropriate module."""
+    if hasattr(onnx.helper, 'float32_to_float8e4m3'):
+        return onnx.helper.float32_to_float8e4m3
+    elif hasattr(onnx.numpy_helper, 'float32_to_float8e4m3'):
+        return onnx.numpy_helper.float32_to_float8e4m3
+    else:
+        raise AttributeError("float32_to_float8e4m3 not found in onnx.helper or onnx.numpy_helper")
+
+
 _NUMPY_ARRAY_CONVERTERS = {
     onnx.TensorProto.BFLOAT16: NumpyArrayConverter(
-        np.uint16, onnx.helper.float32_to_bfloat16
+        np.uint16, _get_float32_to_bfloat16()
     ),
     # FP8 in TensorRT supports negative zeros, no infinities
     # See https://onnx.ai/onnx/technical/float8.html#papers
     onnx.TensorProto.FLOAT8E4M3FN: NumpyArrayConverter(
-        np.uint8, lambda x: onnx.helper.float32_to_float8e4m3(x, fn=True, uz=False)
+        np.uint8, lambda x: _get_float32_to_float8e4m3()(x, fn=True, uz=False)
     ),
 }
 
