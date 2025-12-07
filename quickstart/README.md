@@ -12,3 +12,8 @@ Tutorials corresponding to TensorRT QuickStartGuide
 - Semantic Segmentation using TensorRT - [C++ sample and Python notebook](./SemanticSegmentation/)
 - Optimize with TensorRT, Deploy with Triton - [Walkthrough and Python code](./deploy_to_triton/)
 - Quantization with TensorRT Model Optimizer - [Stable Diffusion XL (Base/Turbo) and Stable Diffusion 1.5 Quantization with Model Optimizer](https://github.com/NVIDIA/TensorRT-Model-Optimizer/tree/main/diffusers/quantization)
+
+## Additional Guides
+
+- **[FP16 Conversion Guide](FP16_CONVERSION_GUIDE.md)** - Comprehensive guide for converting models to FP16 precision in TensorRT 10.12+, including mixed precision strategies
+- **[FP16 Mixed Precision Example](fp16_mixed_precision_example.py)** - Python script demonstrating three approaches for FP16 conversion with layer-level precision control
