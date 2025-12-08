@@ -1,0 +1,36 @@
+{
+  "summary": {
+    "total_layers": 23,
+    "fp32_layers": 3,
+    "fp16_layers": 20
+  },
+  "fp32_layer_types": {
+    "LayerNormalization": 2,
+    "Softmax": 1
+  },
+  "layers": {
+    "Identity_4": "FP16",
+    "Identity_5": "FP16",
+    "/layer_norm1/LayerNormalization": "FP32",
+    "/fc1/MatMul": "FP16",
+    "/fc1/Add": "FP16",
+    "/Constant": "FP16",
+    "/Div": "FP16",
+    "/Erf": "FP16",
+    "/Constant_1": "FP16",
+    "/Add": "FP16",
+    "/Mul": "FP16",
+    "/Constant_2": "FP16",
+    "/Mul_1": "FP16",
+    "/fc2/MatMul": "FP16",
+    "/fc2/Add": "FP16",
+    "/Add_1": "FP16",
+    "/layer_norm2/LayerNormalization": "FP32",
+    "/Transpose": "FP16",
+    "/MatMul": "FP16",
+    "/Constant_3": "FP16",
+    "/Div_1": "FP16",
+    "/softmax/Softmax": "FP32",
+    "/MatMul_1": "FP16"
+  }
+}
