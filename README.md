@@ -231,4 +231,6 @@ For Linux platforms, we recommend that you generate a docker container for build
 
 ## Known Issues
 
-- Please refer to [TensorRT Release Notes](https://docs.nvidia.com/deeplearning/tensorrt/release-notes)
+- **Quantized ConvTranspose Operations (Issue #4658)**: TensorRT 10.8.0 and earlier versions may fail to build engines for ONNX models containing quantized ConvTranspose layers. See [documents/quantized_convtranspose_issue.md](documents/quantized_convtranspose_issue.md) for detailed information and workarounds. A utility script is available at [tools/onnx/remove_convtranspose_quantization.py](tools/onnx/remove_convtranspose_quantization.py) to automatically fix affected models.
+
+- Please refer to [TensorRT Release Notes](https://docs.nvidia.com/deeplearning/tensorrt/release-notes) for additional known issues
