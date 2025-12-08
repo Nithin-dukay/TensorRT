@@ -1,0 +1,32 @@
+diff --git a/parsers/onnx/WeightsContext.hpp b/parsers/onnx/WeightsContext.hpp
+index a019edb..80b1fb9 100644
+--- a/parsers/onnx/WeightsContext.hpp
++++ b/parsers/onnx/WeightsContext.hpp
+@@ -8,6 +8,7 @@
+ #include "Status.hpp"
+ #include "errorHelpers.hpp"
+ #include "weightUtils.hpp"
++#include <cstring>
+ #include <string>
+ #include <vector>
+ 
+@@ -144,7 +145,18 @@ DataType* WeightsContext::convertInt32Data(int32_t const* weightValues, nvinfer1
+ 
+     for (size_t i = 0; i < nbWeights; i++)
+     {
+-        newWeights[i] = static_cast<DataType>(weightValues[i]);
++        // For FP16 and BF16, the int32_data field stores the bit pattern in the lower 16 bits,
++        // not a value to be cast. We need to reinterpret the bits, not cast the value.
++        if (onnxdtype == ::ONNX_NAMESPACE::TensorProto::FLOAT16 || onnxdtype == ::ONNX_NAMESPACE::TensorProto::BFLOAT16)
++        {
++            // Extract the lower 16 bits which contain the FP16/BF16 bit pattern
++            uint16_t bits = static_cast<uint16_t>(weightValues[i] & 0xFFFF);
++            std::memcpy(&newWeights[i], &bits, sizeof(DataType));
++        }
++        else
++        {
++            newWeights[i] = static_cast<DataType>(weightValues[i]);
++        }
+     }
+     return newWeights;
+ }
