@@ -263,10 +263,25 @@ def _onnx_int8_helper(g, inputs, amax, num_bits, unsigned, narrow_range):
         zero_point, axis = torch.tensor(0.0, device=amax.device), None
     else:
         amax_init_shape = amax.shape
-        amax = amax.squeeze().data
-        assert len(amax.shape) == 1, "ONNX does not support multi-axis quantization."
+        # Find the axis by looking for dimensions that are not 1 in the original shape
+        # This correctly handles per-channel quantization for both Conv and ConvTranspose layers
+        axis = None
+        for i, dim_size in enumerate(amax_init_shape):
+            if dim_size != 1:
+                if axis is not None:
+                    raise ValueError("ONNX does not support multi-axis quantization. "
+                                   f"Found multiple non-singleton dimensions in amax shape: {amax_init_shape}")
+                axis = i
+        
+        if axis is None:
+            # All dimensions are 1, treat as per-tensor
+            axis = None
+            amax = amax.squeeze().data
+        else:
+            amax = amax.squeeze().data
+            assert len(amax.shape) == 1, "ONNX does not support multi-axis quantization."
+        
         zero_point = torch.zeros_like(amax, dtype=torch.int32).data
-        axis = list(amax_init_shape).index(list(amax.shape)[0])
 
     zero_point = g.op("Constant", value_t=zero_point)
 
