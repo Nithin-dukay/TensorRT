@@ -56,9 +56,11 @@ foreach(TYPE MAJOR MINOR PATCH BUILD)
 endforeach(TYPE)
 
 set(TRT_VERSION "${TRT_MAJOR}.${TRT_MINOR}.${TRT_PATCH}" CACHE STRING "TensorRT project version")
+set(TRT_VERSION_FULL "${TRT_MAJOR}.${TRT_MINOR}.${TRT_PATCH}.${TRT_BUILD}" CACHE STRING "TensorRT full version with build number")
+set(TensorRT_VERSION "${TRT_VERSION}" CACHE STRING "TensorRT version for compatibility")
 set(ONNX2TRT_VERSION "${TRT_MAJOR}.${TRT_MINOR}.${TRT_PATCH}" CACHE STRING "ONNX2TRT project version")
 set(TRT_SOVERSION "${TRT_MAJOR}" CACHE STRING "TensorRT library so version")
-message("Building for TensorRT version: ${TRT_VERSION}, library version: ${TRT_SOVERSION}")
+message("Building for TensorRT version: ${TRT_VERSION} (full: ${TRT_VERSION_FULL}), library version: ${TRT_SOVERSION}")
 
 if(NOT DEFINED CMAKE_TOOLCHAIN_FILE)
     find_program(CMAKE_CXX_COMPILER NAMES $ENV{CXX} g++)
