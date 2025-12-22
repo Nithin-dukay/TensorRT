@@ -24,6 +24,15 @@ pip install tensorrt
 
 You can skip the **Build** section to enjoy TensorRT with Python.
 
+## Installing TensorRT via APT (Ubuntu/Debian)
+
+For Ubuntu users who prefer to install TensorRT via APT package manager:
+- **Quick Start:** See [Quick Installation Reference](docs/QUICK_INSTALL_REFERENCE.md) for copy-paste commands
+- **Detailed Guide:** See [Ubuntu Package Installation Guide](docs/UBUNTU_PACKAGE_INSTALLATION.md) for comprehensive instructions
+- **Helper Script:** Use `scripts/check_tensorrt_packages.sh` to automatically detect available packages
+
+**⚠️ Important for Ubuntu 24.04 users:** When installing TensorRT 10.13.3.9-1+cuda12.9, avoid using wildcard patterns (e.g., `libnvinfer*`) as some packages referenced in the repository metadata are not available. See the guides above for the correct package list.
+
 # Build
 
 ## Prerequisites
