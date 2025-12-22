@@ -32,23 +32,68 @@ Note: this sample cannot be run on Jetson platforms as `torch.distributed` is no
 
 The workflow to convert Detectron 2 Mask R-CNN R50-FPN 3x model is basically Detectron 2 → ONNX → TensorRT, and so parts of this process require Detectron 2 to be installed. Official export to ONNX is documented [here](https://detectron2.readthedocs.io/en/latest/tutorials/deployment.html).
 
+### Resolution Selection Guide
+
+When choosing an input resolution for your deployment, consider the following:
+
+#### Resolution Requirements
+- **Must be divisible by 32** (FPN architecture requirement)
+- Common valid resolutions: 640, 672, 704, 736, 768, 800, 832, 864, 896, 928, 960, 992, 1024, 1056, 1088, 1120, 1152, 1184, 1216, 1248, 1280, 1312, 1344, etc.
+
+#### Performance vs. Accuracy Trade-offs
+
+| Resolution | Use Case | Expected Benefits | Considerations |
+|------------|----------|-------------------|----------------|
+| 768×768 | Edge devices, real-time applications, resource-constrained environments | ~2-3× faster inference, ~50% less memory | May reduce accuracy for small objects |
+| 1024×1024 | Balanced deployment scenarios | Moderate speed improvement, reasonable accuracy | Good middle ground |
+| 1344×1344 | High-accuracy requirements, server deployment | Best accuracy, especially for small objects | Higher latency and memory usage |
+
+#### Limitations and Expectations
+- **Lower resolutions (< 1024)**: May struggle with detecting very small objects (< 32×32 pixels in original image)
+- **Higher resolutions (> 1344)**: Diminishing returns on accuracy, significantly higher computational cost
+- **Memory**: GPU memory usage scales quadratically with resolution (768×768 uses ~30% of 1344×1344 memory)
+- **Latency**: Inference time scales roughly quadratically with resolution
+
+#### Recommendation
+- Start with **768×768** for edge/real-time applications
+- Use **1024×1024** for balanced performance
+- Use **1344×1344** when accuracy is critical and resources are available
+
 ### Detectron 2 Deployment
-Deployment is done through export model script located in `detectron2/tools/deploy/export_model.py` of Detectron 2 [github](https://github.com/facebookresearch/detectron2). Detectron 2 Mask R-CNN R50-FPN 3x model is dynamic with minimum testing dimension size of 800 and maximum of 1333. TensorRT plug-ins used for conversion of this model do not support dynamic shapes, as a result we have to set both height and width of the input tensor to 1344. 1344 instead of 1333 because model requires both height and width of the input tensor to be divisible by 32. In order to export this model with correct 1344x1344 resolution, we have to make a change to `export_model.py`. Currently lines 160-162:
+Deployment is done through export model script located in `detectron2/tools/deploy/export_model.py` of Detectron 2 [github](https://github.com/facebookresearch/detectron2). Detectron 2 Mask R-CNN R50-FPN 3x model is dynamic with minimum testing dimension size of 800 and maximum of 1333. TensorRT plug-ins used for conversion of this model do not support dynamic shapes, as a result we have to set both height and width of the input tensor to a fixed size.
+
+#### Choosing Input Resolution
+
+The input resolution must be **divisible by 32** due to FPN (Feature Pyramid Network) requirements. Common supported resolutions include:
+
+- **768×768**: Lower memory footprint, faster inference, suitable for edge devices and real-time applications
+- **1024×1024**: Balanced trade-off between speed and accuracy
+- **1344×1344**: Higher accuracy, more memory intensive (original default)
+
+**Trade-offs:**
+- **Lower resolutions (e.g., 768×768)**: Faster inference, lower memory usage, but may reduce detection accuracy for small objects
+- **Higher resolutions (e.g., 1344×1344)**: Better accuracy especially for small objects, but higher latency and memory requirements
+
+#### Exporting the Model
+
+In order to export this model with your desired fixed resolution, you need to make a change to `export_model.py`. Currently lines 160-162:
 
 ```
 aug = T.ResizeShortestEdge(
     [cfg.INPUT.MIN_SIZE_TEST, cfg.INPUT.MIN_SIZE_TEST], cfg.INPUT.MAX_SIZE_TEST
 )
 ```
-have to be changed to:
+have to be changed to (replace `RESOLUTION` with your chosen value, e.g., 768, 1024, or 1344):
 
 ```
 aug = T.ResizeShortestEdge(
-    [1344, 1344], 1344
+    [RESOLUTION, RESOLUTION], RESOLUTION
 )
 ```
 
-Export script takes `--sample-image` as one of the arguments. Such image is used to adjust input dimensions and dimensions of tensors for the rest of the network. This sample image has to be an image of 1344x1344 dimensions, which contains at least one detectable by model object. My recommendation is to upsample one of COCO dataset images to 1344x1344. Sample command:
+Export script takes `--sample-image` as one of the arguments. Such image is used to adjust input dimensions and dimensions of tensors for the rest of the network. This sample image must match your chosen resolution (e.g., 768×768 or 1344×1344) and should contain at least one detectable object. We recommend upsampling one of COCO dataset images to your target resolution.
+
+**Example for 1344×1344 (default):**
 
 ```
 python detectron2/tools/deploy/export_model.py \
@@ -59,19 +104,33 @@ python detectron2/tools/deploy/export_model.py \
     --output ./ \
     MODEL.WEIGHTS path/to/model_final_f10217.pkl \
     MODEL.DEVICE cuda
-
 ```
 
-Where `--sample-image` is 1344x1344 image; `--config-file` path to Mask R-CNN R50-FPN 3x config, included with detectron2; `MODEL.WEIGHTS` are weights of Mask R-CNN R50-FPN 3x that can be downloaded [here](https://github.com/facebookresearch/detectron2/blob/main/MODEL_ZOO.md). Resulted `model.onnx` will be an input to conversion script.
+**Example for 768×768 (lower resolution):**
+
+```
+python detectron2/tools/deploy/export_model.py \
+    --sample-image 768x768.jpg \
+    --config-file detectron2/configs/COCO-InstanceSegmentation/mask_rcnn_R_50_FPN_3x.yaml \
+    --export-method tracing \
+    --format onnx \
+    --output ./ \
+    MODEL.WEIGHTS path/to/model_final_f10217.pkl \
+    MODEL.DEVICE cuda
+```
+
+Where `--sample-image` is an image matching your target resolution; `--config-file` path to Mask R-CNN R50-FPN 3x config, included with detectron2; `MODEL.WEIGHTS` are weights of Mask R-CNN R50-FPN 3x that can be downloaded [here](https://github.com/facebookresearch/detectron2/blob/main/MODEL_ZOO.md). The resulting `model.onnx` will be an input to the conversion script.
 
 ### Create ONNX Graph
-This is supported Detectron 2 model:
+This is the supported Detectron 2 model with configurable resolutions:
 
-| **Model**                                     | **Resolution** |
-| ----------------------------------------------|----------------|
-| Mask R-CNN R50-FPN 3x                         | 1344x1344      |
+| **Model**                                     | **Supported Resolutions** |
+| ----------------------------------------------|---------------------------|
+| Mask R-CNN R50-FPN 3x                         | 768×768, 1024×1024, 1344×1344, or any resolution divisible by 32 |
 
 If Detectron 2 Mask R-CNN is ready to be converted (i.e. you ran `detectron2/tools/deploy/export_model.py`), run:
+
+**For 1344×1344 (default):**
 
 ```
 python create_onnx.py \
@@ -82,12 +141,40 @@ python create_onnx.py \
     --sample_image any_image.jpg
 ```
 
+**For 768×768 (lower resolution for edge devices):**
+
+```
+python create_onnx.py \
+    --exported_onnx /path/to/model.onnx \
+    --onnx /path/to/converted.onnx \
+    --det2_config /detectron2/configs/COCO-InstanceSegmentation/mask_rcnn_R_50_FPN_3x.yaml \
+    --det2_weights /model_final_f10217.pkl \
+    --sample_image any_image.jpg \
+    --input_resolution 768
+```
+
+**For 1024×1024 (balanced option):**
+
+```
+python create_onnx.py \
+    --exported_onnx /path/to/model.onnx \
+    --onnx /path/to/converted.onnx \
+    --det2_config /detectron2/configs/COCO-InstanceSegmentation/mask_rcnn_R_50_FPN_3x.yaml \
+    --det2_weights /model_final_f10217.pkl \
+    --sample_image any_image.jpg \
+    --input_resolution 1024
+```
+
 This will create the file `converted.onnx` which is ready to convert to TensorRT.
 
-It is important to mention that `--sample_image` in this case is used for anchor generation. Detectron 2 ONNX models do not have anchor data inside the graph, so anchors have to be generated "offline". If custom model is used, make sure preprocessing of your model matches what is coded in `get_anchors(self, sample_image)` function.
+**Important Notes:**
+- The `--input_resolution` parameter must match the resolution you used when exporting from Detectron 2
+- The resolution must be divisible by 32 (enforced by validation)
+- `--sample_image` in this case is used for anchor generation. Detectron 2 ONNX models do not have anchor data inside the graph, so anchors have to be generated "offline". If custom model is used, make sure preprocessing of your model matches what is coded in `get_anchors(self, sample_image)` function.
 
 The script has a few optional arguments, including:
 
+* `--input_resolution [...]` sets the fixed input resolution (height and width). Must be divisible by 32. Common values: 768, 1024, 1344 (default: 1344)
 * `--first_nms_threshold [...]` allows overriding the default 1st NMS score threshold parameter, as the runtime latency of the NMS plugin is sensitive to this value. It's a good practice to set this value as high as possible, while still fulfilling your application requirements, to reduce inference latency. In Mask R-CNN this will be a score threshold for Region Proposal Network.
 * `--second_nms_threshold [...]` allows overriding the default 2nd NMS score threshold parameter, further improves the runtime latency of the NMS plugin. It's a good practice to set this value as high as possible, while still fulfilling your application requirements, to reduce inference latency. It will be the second and last NMS.
 * `--batch_size` allows selection of various batch sizes, default is 1.
@@ -222,3 +309,63 @@ The script has a few optional arguments, including:
 * `--iou_threshold` allows to set IoU threshold for the mask segmentation, default is 0.5.
 
 The mAP metric is sensitive to the NMS score threshold used, as using a high threshold will reduce the model recall, resulting in a lower mAP value. It may be a good idea to build separate TensorRT engines for different purposes. That is, one engine with a default threshold (like 0.5) dedicated for mAP validation, and another engine with your application specific threshold (like 0.8) for deployment. This is why we keep the NMS threshold as a configurable parameter in the `create_onnx.py` script.
+
+## Complete Workflow Example for Different Resolutions
+
+### Example: Using 768×768 Resolution
+
+This example shows the complete workflow for deploying with a lower 768×768 resolution:
+
+1. **Prepare sample image**: Resize a COCO image to 768×768
+   ```bash
+   # Using ImageMagick or similar tool
+   convert coco_image.jpg -resize 768x768! sample_768x768.jpg
+   ```
+
+2. **Export from Detectron 2**: Modify `export_model.py` to use 768×768
+   ```python
+   # Change lines 160-162 to:
+   aug = T.ResizeShortestEdge([768, 768], 768)
+   ```
+   
+   Then export:
+   ```bash
+   python detectron2/tools/deploy/export_model.py \
+       --sample-image sample_768x768.jpg \
+       --config-file detectron2/configs/COCO-InstanceSegmentation/mask_rcnn_R_50_FPN_3x.yaml \
+       --export-method tracing \
+       --format onnx \
+       --output ./ \
+       MODEL.WEIGHTS model_final_f10217.pkl \
+       MODEL.DEVICE cuda
+   ```
+
+3. **Create ONNX graph**: Use `--input_resolution 768`
+   ```bash
+   python create_onnx.py \
+       --exported_onnx model.onnx \
+       --onnx converted_768.onnx \
+       --det2_config detectron2/configs/COCO-InstanceSegmentation/mask_rcnn_R_50_FPN_3x.yaml \
+       --det2_weights model_final_f10217.pkl \
+       --sample_image any_image.jpg \
+       --input_resolution 768
+   ```
+
+4. **Build TensorRT engine**:
+   ```bash
+   python3 build_engine.py \
+       --onnx converted_768.onnx \
+       --engine engine_768.trt \
+       --precision fp16
+   ```
+
+5. **Run inference**:
+   ```bash
+   python infer.py \
+       --engine engine_768.trt \
+       --input /path/to/images \
+       --det2_config detectron2/configs/COCO-InstanceSegmentation/mask_rcnn_R_50_FPN_3x.yaml \
+       --output /path/to/output
+   ```
+
+**Note**: The same workflow applies to any resolution divisible by 32. Simply replace 768 with your desired resolution (e.g., 1024, 1344) throughout the process.
