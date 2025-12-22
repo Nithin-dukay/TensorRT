@@ -46,6 +46,7 @@ set(TRT_PLUGIN_NAMES
     flattenConcat
     generateDetectionPlugin
     gridAnchorPlugin
+    gridSamplePlugin
     groupNormalizationPlugin
     instanceNormalizationPlugin
     leakyReluPlugin
@@ -352,6 +353,7 @@ set(PLUGIN_LISTS
     flattenConcat
     generateDetectionPlugin
     gridAnchorPlugin
+    gridSamplePlugin
     groupNormalizationPlugin
     instanceNormalizationPlugin
     leakyReluPlugin

@@ -28,6 +28,7 @@
 | [generateDetectionPlugin](generateDetectionPlugin) [DEPRECATED] | GenerateDetection_TRT | 1 |
 | [gridAnchorPlugin](gridAnchorPlugin) [DEPRECATED] | GridAnchor_TRT | 1 |
 | [gridAnchorRectPlugin](gridAnchorPlugin) | GridAnchorRect_TRT | 1 |
+| [gridSamplePlugin](gridSamplePlugin) | GridSample_TRT | 1 |
 | [groupNormalizationPlugin](groupNormalizationPlugin) [DEPRECATED] | GroupNormalizationPlugin | 1 |
 | [instanceNormalizationPlugin](instanceNormalizationPlugin) [DEPRECATED] | InstanceNormalization_TRT | 1, 2 |
 | [instanceNormalizationPlugin](instanceNormalizationPlugin) | InstanceNormalization_TRT | 3 |
